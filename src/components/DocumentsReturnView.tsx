@@ -135,7 +135,16 @@ export const DocumentsReturnView: React.FC<DocumentsReturnViewProps> = ({
           consentGranted: true,
           jurisdiction: country,
           fileName,
-          documentType: country === 'IN' ? 'form16' : country === 'US' ? 'w2' : 'p60',
+          documentType:
+            country === 'IN'
+              ? 'form16'
+              : country === 'US'
+                ? 'w2'
+                : country === 'CA'
+                  ? 't4'
+                  : country === 'AU'
+                    ? 'ato_income_statement'
+                    : 'p60',
           rawText,
         }),
       });

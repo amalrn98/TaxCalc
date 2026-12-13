@@ -1,4 +1,6 @@
-export type CountryCode = 'US' | 'IN' | 'UK';
+export type CountryCode = 'IN' | 'US' | 'UK' | 'CA' | 'AU';
+
+export type CurrencyCode = 'INR' | 'USD' | 'GBP' | 'CAD' | 'AUD';
 
 export type TaxYear = 2025 | 2026;
 
@@ -10,11 +12,25 @@ export type FilingStatus =
 
 export type DeductionType = 'standard' | 'itemized';
 
+export type UsStateCode =
+  | 'TX'
+  | 'FL'
+  | 'WA'
+  | 'CA'
+  | 'NY'
+  | 'MA'
+  | 'IL'
+  | 'PA'
+  | 'CO'
+  | 'CUSTOM';
+
 export type IndiaRegime = 'new' | 'old';
 
 export type UkRegion = 'england_wales_ni' | 'scotland';
 
 export type UkStudentLoanPlan = 'none' | 'plan1' | 'plan2' | 'plan4' | 'postgrad';
+
+export type CaProvince = 'ON' | 'BC' | 'AB' | 'QC';
 
 export type PayPeriod = 'annual' | 'monthly' | 'biweekly' | 'weekly';
 
@@ -22,7 +38,7 @@ export interface CountryMeta {
   code: CountryCode;
   name: string;
   shortName: string;
-  currency: 'USD' | 'INR' | 'GBP';
+  currency: CurrencyCode;
   symbol: string;
   locale: string;
   yearLabels: Record<TaxYear, string>;
@@ -31,21 +47,10 @@ export interface CountryMeta {
 }
 
 export const COUNTRY_META: Record<CountryCode, CountryMeta> = {
-  US: {
-    code: 'US',
-    name: 'United States',
-    shortName: 'US (USD)',
-    currency: 'USD',
-    symbol: '$',
-    locale: 'en-US',
-    yearLabels: { 2025: '2025', 2026: '2026' },
-    incomePresets: [65000, 95000, 150000, 250000],
-    defaultGrossIncome: 95000,
-  },
   IN: {
     code: 'IN',
     name: 'India',
-    shortName: 'India (INR)',
+    shortName: 'India',
     currency: 'INR',
     symbol: '₹',
     locale: 'en-IN',
@@ -53,16 +58,49 @@ export const COUNTRY_META: Record<CountryCode, CountryMeta> = {
     incomePresets: [1000000, 1800000, 3000000, 6000000],
     defaultGrossIncome: 1800000,
   },
+  US: {
+    code: 'US',
+    name: 'United States',
+    shortName: 'US',
+    currency: 'USD',
+    symbol: '$',
+    locale: 'en-US',
+    yearLabels: { 2025: '2025', 2026: '2026' },
+    incomePresets: [65000, 95000, 150000, 250000],
+    defaultGrossIncome: 95000,
+  },
   UK: {
     code: 'UK',
     name: 'United Kingdom',
-    shortName: 'UK (GBP)',
+    shortName: 'UK',
     currency: 'GBP',
     symbol: '£',
     locale: 'en-GB',
     yearLabels: { 2025: '2025/26', 2026: '2026/27' },
     incomePresets: [40000, 65000, 110000, 160000],
     defaultGrossIncome: 65000,
+  },
+  CA: {
+    code: 'CA',
+    name: 'Canada',
+    shortName: 'Canada',
+    currency: 'CAD',
+    symbol: 'C$',
+    locale: 'en-CA',
+    yearLabels: { 2025: '2025', 2026: '2026' },
+    incomePresets: [75000, 115000, 180000, 260000],
+    defaultGrossIncome: 115000,
+  },
+  AU: {
+    code: 'AU',
+    name: 'Australia',
+    shortName: 'Australia',
+    currency: 'AUD',
+    symbol: 'A$',
+    locale: 'en-AU',
+    yearLabels: { 2025: 'FY 2025-26', 2026: 'FY 2026-27' },
+    incomePresets: [70000, 110000, 165000, 240000],
+    defaultGrossIncome: 110000,
   },
 };
 
@@ -111,6 +149,7 @@ export interface UnifiedTaxInput {
   preTaxRetirement: number;
   deductionType: DeductionType;
   itemizedDeductions: number;
+  usStateCode: UsStateCode;
   stateTaxRate: number;
   taxCredits: number;
   // India specific
@@ -123,6 +162,14 @@ export interface UnifiedTaxInput {
   ukRegion: UkRegion;
   ukPension: number;
   ukStudentLoan: UkStudentLoanPlan;
+  // Canada specific
+  caProvince: CaProvince;
+  caRrsp: number;
+  caFhsa: number;
+  // Australia specific
+  auSuperSacrifice: number;
+  auHasPrivateHospitalCover: boolean;
+  auHasHelpDebt: boolean;
 }
 
 export interface UnifiedTaxResult {

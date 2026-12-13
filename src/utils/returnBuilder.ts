@@ -118,7 +118,7 @@ export function buildDraftReturnPackage(
       },
       {
         scheduleCode: 'Form 1040 · Line 15',
-        label: 'Taxable Income',
+        label: 'Federal Taxable Income',
         amount: result.taxableIncome.toFixed(2),
         provenance: 'calculated',
         ruleId: 'US-RULE-FED-BRACKETS-2026',
@@ -131,14 +131,14 @@ export function buildDraftReturnPackage(
         ruleId: 'US-RULE-FED-BRACKETS-2026',
       },
       {
-        scheduleCode: 'Payroll / State Summary',
-        label: `${result.secondaryTaxLabel} + Est. State Tax`,
+        scheduleCode: `State Return (${input.usStateCode}) & FICA`,
+        label: `${result.secondaryTaxLabel} + State Tax (${result.tertiaryTaxSublabel})`,
         amount: (result.secondaryTax + result.tertiaryTax).toFixed(2),
         provenance: 'calculated',
-        ruleId: 'US-RULE-FICA-2026',
+        ruleId: 'US-RULE-STATE-PROGRESSIVE-2026',
       }
     );
-  } else {
+  } else if (input.country === 'UK') {
     lines.push(
       {
         scheduleCode: 'SA100 · Employment/Self-Emp',
@@ -176,6 +176,97 @@ export function buildDraftReturnPackage(
         ruleId: 'UK-RULE-NI-2026',
       }
     );
+  } else if (input.country === 'CA') {
+    lines.push(
+      {
+        scheduleCode: 'T1 · Line 15000',
+        label: 'Total Income (Employment / Self-Employment)',
+        amount: result.grossIncome.toFixed(2),
+        provenance: 'user-provided',
+        ruleId: 'CA-RULE-FED-2025',
+      },
+      {
+        scheduleCode: 'T1 · Lines 20800 / 20805',
+        label: 'RRSP, FHSA & Enhanced CPP Deductions',
+        amount: result.appliedDeduction.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'CA-RULE-FED-2025',
+      },
+      {
+        scheduleCode: 'T1 · Line 26000',
+        label: 'Taxable Income',
+        amount: result.taxableIncome.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'CA-RULE-FED-2025',
+      },
+      {
+        scheduleCode: 'T1 · Line 42000',
+        label: 'Net Federal Tax (after BPA & QC Abatement if applicable)',
+        amount: result.primaryTax.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'CA-RULE-FED-2025',
+      },
+      {
+        scheduleCode: `T1 · Line 42800 (${input.caProvince})`,
+        label: `${result.secondaryTaxLabel} (${result.secondaryTaxSublabel})`,
+        amount: result.secondaryTax.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'CA-RULE-PROV-2025',
+      },
+      {
+        scheduleCode: 'T1 · Schedule 8 / EI',
+        label: 'CPP, CPP2 & Employment Insurance Contributions',
+        amount: result.tertiaryTax.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'CA-RULE-CPP-EI-2025',
+      }
+    );
+  } else {
+    // Australia (AU)
+    lines.push(
+      {
+        scheduleCode: 'ATO · Item 1 / Total Income',
+        label: 'Gross Assessable Income',
+        amount: result.grossIncome.toFixed(2),
+        provenance: 'user-provided',
+        ruleId: 'AU-RULE-STAGE3-2025',
+      },
+      {
+        scheduleCode: 'ATO · Reportable Super (RESC)',
+        label: 'Concessional Superannuation Salary Sacrifice',
+        amount: result.preTaxSavings.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'AU-RULE-SUPER-HELP-2025',
+      },
+      {
+        scheduleCode: 'ATO · Taxable Income',
+        label: 'Taxable Income (Stage 3 Resident Schedule)',
+        amount: result.taxableIncome.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'AU-RULE-STAGE3-2025',
+      },
+      {
+        scheduleCode: 'ATO · Tax on Taxable Income',
+        label: 'Resident Income Tax (Net of LITO)',
+        amount: result.primaryTax.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'AU-RULE-STAGE3-2025',
+      },
+      {
+        scheduleCode: 'ATO · Medicare & MLS',
+        label: `${result.secondaryTaxLabel} (${result.secondaryTaxSublabel})`,
+        amount: result.secondaryTax.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'AU-RULE-MEDICARE-MLS-2025',
+      },
+      {
+        scheduleCode: 'ATO · Compulsory Study Loan',
+        label: 'Compulsory HELP / HECS Repayment',
+        amount: result.tertiaryTax.toFixed(2),
+        provenance: 'calculated',
+        ruleId: 'AU-RULE-SUPER-HELP-2025',
+      }
+    );
   }
 
   const readinessChecks: DraftReturnPackage['readinessChecks'] = [
@@ -189,7 +280,7 @@ export function buildDraftReturnPackage(
       id: 'chk-coverage',
       label: 'Jurisdiction rule verification status',
       status: coverage.coverageLevel === 'Verified Calculation & Optimisation' ? 'pass' : 'warning',
-      detail: `${meta.name} is currently labeled "${coverage.coverageLevel}".`,
+      detail: `${meta.name} is labeled "${coverage.coverageLevel}".`,
     },
     {
       id: 'chk-provenance',

@@ -24,12 +24,20 @@ export const BracketBreakdownTable: React.FC<BracketBreakdownTableProps> = ({
       ? 'Income Tax Slab Breakdown'
       : country === 'UK'
         ? 'UK Income Tax Band Breakdown'
-        : 'Federal Tax Bracket Breakdown';
+        : country === 'CA'
+          ? 'CRA Federal Tax Bracket Breakdown'
+          : country === 'AU'
+            ? 'ATO Resident Tax Bracket Breakdown'
+            : 'Federal Tax Bracket Breakdown';
 
   const rebateLabel =
     country === 'IN'
       ? 'Less Section 87A Rebate / Relief'
-      : 'Less Federal Tax Credits Applied';
+      : country === 'CA'
+        ? 'Less Federal BPA & Credits Applied'
+        : country === 'AU'
+          ? 'Less Low Income Tax Offset (LITO)'
+          : 'Less Federal Tax Credits Applied';
 
   return (
     <section
@@ -93,7 +101,10 @@ export const BracketBreakdownTable: React.FC<BracketBreakdownTableProps> = ({
                   <td className="py-3 pr-4 font-mono text-sm font-semibold tabular-nums">
                     <div className="flex items-center gap-2">
                       <span className={isUsed ? 'text-slate-900' : 'text-slate-400'}>
-                        {formatPercent(row.rate * 100, 0)}
+                        {formatPercent(
+                          row.rate * 100,
+                          Math.abs((row.rate * 100) % 1) < 1e-6 ? 0 : 1
+                        )}
                       </span>
                       {row.isMarginal && (
                         <span className="font-sans text-xs font-medium text-teal-700">

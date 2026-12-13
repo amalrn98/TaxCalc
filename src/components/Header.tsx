@@ -8,6 +8,7 @@ interface HeaderProps {
   onSelectTab: (tab: ActiveTab) => void;
   scenarioCount: number;
   onOpenSaveModal: () => void;
+  onReturnToLanding: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -15,6 +16,7 @@ export const Header: React.FC<HeaderProps> = ({
   onSelectTab,
   scenarioCount,
   onOpenSaveModal,
+  onReturnToLanding,
 }) => {
   const navItems: Array<{ id: ActiveTab; label: string; mobileLabel: string }> = [
     { id: 'calculator', label: 'Calculator', mobileLabel: 'Calc' },
@@ -29,22 +31,17 @@ export const Header: React.FC<HeaderProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-[#E5E5DF] bg-[#F9F9F7]/95 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 md:h-16 md:gap-8 lg:px-8">
         <a
-          href="#calculator"
+          href="#overview"
           onClick={(e) => {
             e.preventDefault();
-            onSelectTab('calculator');
+            onReturnToLanding();
           }}
-          className="inline-flex items-center gap-2 font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700"
+          title="Return to TaxCalc Overview"
+          className="inline-flex items-center gap-2 font-editorial text-2xl font-medium tracking-[-0.02em] text-[#0B1215] whitespace-nowrap shrink-0 transition-colors hover:text-[#0F5C52] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700"
         >
-          <span
-            aria-hidden="true"
-            className="flex h-6 w-6 items-center justify-center rounded-md bg-teal-700 font-mono text-xs font-semibold text-white"
-          >
-            T
-          </span>
           TaxCalc
         </a>
 
@@ -58,7 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onClick={() => onSelectTab(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 className={`relative py-2 text-sm font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700 ${
-                  isActive ? 'text-slate-900' : 'text-slate-500 hover:text-slate-900'
+                  isActive ? 'text-[#0B1215]' : 'text-slate-500 hover:text-[#0B1215]'
                 }`}
               >
                 {item.label}
@@ -67,7 +64,7 @@ export const Header: React.FC<HeaderProps> = ({
                     layoutId="desktopNavIndicator"
                     transition={{ type: 'spring', stiffness: 450, damping: 34 }}
                     aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[17px] h-0.5 bg-teal-700"
+                    className="absolute inset-x-0 -bottom-[17px] h-0.5 bg-[#0F5C52]"
                   />
                 )}
               </button>
@@ -81,7 +78,7 @@ export const Header: React.FC<HeaderProps> = ({
             whileHover={{ y: -1 }}
             whileTap={{ scale: 0.97 }}
             onClick={onOpenSaveModal}
-            className="rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-teal-800 whitespace-nowrap shrink-0 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+            className="rounded-sm bg-[#0B1215] px-3.5 py-2 text-xs font-medium text-[#F9F9F7] transition-colors hover:bg-[#0F5C52] whitespace-nowrap shrink-0 sm:px-4 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
           >
             Save Scenario
           </motion.button>
@@ -91,7 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Compact mobile navigation strip */}
       <nav
         aria-label="Mobile Primary"
-        className="flex items-center justify-around border-t border-slate-100 px-1 md:hidden"
+        className="flex items-center justify-around border-t border-[#E5E5DF] px-1 md:hidden"
       >
         {navItems.map((item) => {
           const isActive = activeTab === item.id;
@@ -102,7 +99,7 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => onSelectTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
               className={`relative px-2 py-2.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors focus-visible:outline-2 focus-visible:outline-teal-700 ${
-                isActive ? 'text-teal-800' : 'text-slate-500 hover:text-slate-900'
+                isActive ? 'text-[#0F5C52]' : 'text-slate-500 hover:text-[#0B1215]'
               }`}
             >
               {item.mobileLabel}
@@ -111,7 +108,7 @@ export const Header: React.FC<HeaderProps> = ({
                   layoutId="mobileNavIndicator"
                   transition={{ type: 'spring', stiffness: 450, damping: 34 }}
                   aria-hidden="true"
-                  className="absolute inset-x-1.5 bottom-0 h-0.5 bg-teal-700"
+                  className="absolute inset-x-1.5 bottom-0 h-0.5 bg-[#0F5C52]"
                 />
               )}
             </button>

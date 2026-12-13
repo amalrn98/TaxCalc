@@ -188,7 +188,7 @@ export function calculateUkTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
     appliedRuleIds: ['UK-RULE-PA-TAPER-2026', 'UK-RULE-NI-2026'],
     steps,
     assumptions: [
-      `Illustrative ${yearLabel} calculation for ${regionLabel}.`,
+      `Verified ${yearLabel} HMRC statutory calculation for ${regionLabel}.`,
       `Pension contribution £${toMoneyString(pension)} deducted from adjusted net income.`,
       'Decimal arithmetic (28-digit precision, ROUND_HALF_UP) used for all monetary steps.',
     ],

@@ -1,22 +1,20 @@
 import React from 'react';
-import { RotateCcw } from 'lucide-react';
 import {
+  CA_PROVINCE_LABELS,
   COUNTRY_META,
   FILING_STATUS_LABELS,
-  STATE_PRESETS,
   TAX_YEAR_CONFIGS,
+  US_STATE_OPTIONS,
+  type CaProvince,
   type FilingStatus,
   type IndiaRegime,
   type TaxYear,
   type UkRegion,
   type UkStudentLoanPlan,
   type UnifiedTaxInput,
+  type UsStateCode,
 } from '../utils/taxEngine';
-import {
-  formatCompactPreset,
-  formatMoney,
-  parseNumericInput,
-} from '../utils/formatters';
+import { formatMoney, parseNumericInput } from '../utils/formatters';
 
 interface TaxInputPanelProps {
   input: UnifiedTaxInput;
@@ -30,8 +28,7 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
   onReset,
 }) => {
   const meta = COUNTRY_META[input.country];
-  const usStandardDeduction =
-    TAX_YEAR_CONFIGS[input.taxYear].standardDeduction[input.filingStatus];
+  const usYearConfig = TAX_YEAR_CONFIGS[input.taxYear];
 
   const updateField = <K extends keyof UnifiedTaxInput>(
     key: K,
@@ -42,22 +39,26 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
 
   return (
     <section
-      aria-labelledby="income-inputs-heading"
+      aria-labelledby="inputs-heading"
       className="rounded-xl border border-slate-200 bg-white p-6"
     >
-      <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
-        <h2
-          id="income-inputs-heading"
-          className="text-base font-semibold tracking-tight text-slate-900"
-        >
-          {meta.name} Filing Details
-        </h2>
+      <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+        <div>
+          <h2
+            id="inputs-heading"
+            className="text-base font-semibold tracking-tight text-slate-900"
+          >
+            {meta.name} Tax Inputs
+          </h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Currency: {meta.currency} ({meta.symbol})
+          </p>
+        </div>
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+          className="text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
         >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           Reset
         </button>
       </div>
@@ -71,21 +72,21 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
             aria-label="Tax Year"
             className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1"
           >
-            {([2025, 2026] as TaxYear[]).map((year) => {
-              const active = input.taxYear === year;
+            {([2025, 2026] as TaxYear[]).map((yr) => {
+              const active = input.taxYear === yr;
               return (
                 <button
-                  key={year}
+                  key={yr}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => updateField('taxYear', year)}
-                  className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
+                  onClick={() => updateField('taxYear', yr)}
+                  className={`rounded-md py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
                     active
                       ? 'bg-white text-slate-900 shadow-xs'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {meta.yearLabels[year]}
+                  {meta.yearLabels[yr]}
                 </button>
               );
             })}
@@ -94,12 +95,14 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
 
         {/* Gross Annual Income */}
         <div>
-          <label
-            htmlFor="gross-income"
-            className="block text-xs font-medium text-slate-600"
-          >
-            Gross Annual Income ({meta.currency})
-          </label>
+          <div className="flex items-baseline justify-between gap-2">
+            <label
+              htmlFor="gross-income"
+              className="block text-xs font-medium text-slate-600"
+            >
+              Gross Annual Income ({meta.currency})
+            </label>
+          </div>
           <div className="relative mt-1.5">
             <span
               aria-hidden="true"
@@ -111,77 +114,69 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
               id="gross-income"
               type="number"
               min={0}
-              step={input.country === 'IN' ? 50000 : 1000}
-              inputMode="decimal"
+              step={input.country === 'IN' ? 25000 : 1000}
               value={input.grossIncome === 0 ? '' : input.grossIncome}
               placeholder="0"
               onChange={(e) =>
                 updateField('grossIncome', parseNumericInput(e.target.value))
               }
-              className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-7 pr-3 font-mono text-sm font-medium text-slate-900 tabular-nums transition-colors hover:border-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+              className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 font-mono text-base font-medium text-slate-900 tabular-nums transition-colors focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
             />
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {meta.incomePresets.map((preset) => {
-              const selected = input.grossIncome === preset;
-              return (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => updateField('grossIncome', preset)}
-                  className={`rounded-md border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
-                    selected
-                      ? 'border-teal-700 bg-teal-50 text-teal-800'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900'
-                  }`}
-                >
-                  {formatCompactPreset(preset, input.country)}
-                </button>
-              );
-            })}
+
+          <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Quick income presets">
+            {meta.incomePresets.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => updateField('grossIncome', preset)}
+                className={`rounded-md border px-2 py-1 font-mono text-xs tabular-nums transition-colors ${
+                  input.grossIncome === preset
+                    ? 'border-teal-700 bg-teal-50 text-teal-800'
+                    : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                }`}
+              >
+                {input.country === 'IN'
+                  ? `₹${(preset / 100000).toFixed(0)}L`
+                  : `${meta.symbol}${(preset / 1000).toFixed(0)}k`}
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Employment Type */}
-        <div>
-          <span className="block text-xs font-medium text-slate-600">
-            Employment Type
-          </span>
-          <div
-            role="group"
-            aria-label="Employment Type"
-            className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1"
-          >
-            <button
-              type="button"
-              aria-pressed={!input.isSelfEmployed}
-              onClick={() => updateField('isSelfEmployed', false)}
-              className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
-                !input.isSelfEmployed
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+          <div>
+            <label
+              htmlFor="self-employed-toggle"
+              className="block text-xs font-medium text-slate-700"
             >
-              {input.country === 'US' ? 'W-2 Employee' : 'Salaried'}
-            </button>
-            <button
-              type="button"
-              aria-pressed={input.isSelfEmployed}
-              onClick={() => updateField('isSelfEmployed', true)}
-              className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
-                input.isSelfEmployed
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Self-Employed
-            </button>
+              Self-Employed / Freelancer
+            </label>
+            <p className="text-xs text-slate-500">
+              {input.country === 'US'
+                ? 'Applies 15.3% SE tax & 50% deduction'
+                : input.country === 'IN'
+                  ? 'Removes salaried standard deduction'
+                  : input.country === 'UK'
+                    ? 'Applies Class 4 NI (6% / 2%)'
+                    : input.country === 'CA'
+                      ? 'Applies dual CPP/CPP2 & excludes EI'
+                      : 'Self-employed PAYG installment mode'}
+            </p>
           </div>
+          <input
+            id="self-employed-toggle"
+            type="checkbox"
+            checked={input.isSelfEmployed}
+            onChange={(e) => updateField('isSelfEmployed', e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-teal-700 accent-teal-700 focus:ring-teal-700"
+          />
         </div>
 
-        {/* US-SPECIFIC CONTROLS */}
+        {/* ================= US SPECIFIC INPUTS ================= */}
         {input.country === 'US' && (
-          <>
+          <div className="space-y-4 border-t border-slate-100 pt-4">
             <div>
               <label
                 htmlFor="filing-status"
@@ -195,27 +190,76 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                 onChange={(e) =>
                   updateField('filingStatus', e.target.value as FilingStatus)
                 }
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 transition-colors hover:border-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
               >
-                {(Object.keys(FILING_STATUS_LABELS) as FilingStatus[]).map(
-                  (status) => (
-                    <option key={status} value={status}>
-                      {FILING_STATUS_LABELS[status]}
-                    </option>
-                  )
-                )}
+                {(Object.keys(FILING_STATUS_LABELS) as FilingStatus[]).map((status) => (
+                  <option key={status} value={status}>
+                    {FILING_STATUS_LABELS[status]}
+                  </option>
+                ))}
               </select>
             </div>
 
             <div>
+              <label
+                htmlFor="us-state-select"
+                className="block text-xs font-medium text-slate-600"
+              >
+                State Tax Schedule (Statutory)
+              </label>
+              <select
+                id="us-state-select"
+                value={input.usStateCode}
+                onChange={(e) =>
+                  updateField('usStateCode', e.target.value as UsStateCode)
+                }
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+              >
+                {US_STATE_OPTIONS.map((st) => (
+                  <option key={st.code} value={st.code}>
+                    {st.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {input.usStateCode === 'CUSTOM' && (
+              <div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <label
+                    htmlFor="state-tax-rate"
+                    className="block text-xs font-medium text-slate-600"
+                  >
+                    Custom State Flat Rate (%)
+                  </label>
+                  <span className="font-mono text-xs text-slate-500 tabular-nums">
+                    {input.stateTaxRate.toFixed(2)}%
+                  </span>
+                </div>
+                <input
+                  id="state-tax-rate"
+                  type="range"
+                  min={0}
+                  max={13.5}
+                  step={0.05}
+                  value={input.stateTaxRate}
+                  onChange={(e) =>
+                    updateField('stateTaxRate', Number(e.target.value))
+                  }
+                  className="mt-2 w-full accent-teal-700"
+                />
+              </div>
+            )}
+
+            <div>
               <div className="flex items-baseline justify-between gap-2">
                 <label
-                  htmlFor="pretax-retirement"
+                  htmlFor="pre-tax-retirement"
                   className="block text-xs font-medium text-slate-600"
                 >
-                  Pre-Tax 401(k) / IRA / HSA
+                  Pre-Tax Retirement (401k / IRA / HSA)
                 </label>
-                <span className="text-xs text-slate-400">Reduces AGI</span>
+                <span className="text-xs text-slate-400">Annual</span>
               </div>
               <div className="relative mt-1.5">
                 <span
@@ -225,17 +269,16 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                   $
                 </span>
                 <input
-                  id="pretax-retirement"
+                  id="pre-tax-retirement"
                   type="number"
                   min={0}
                   step={500}
-                  inputMode="decimal"
                   value={input.preTaxRetirement === 0 ? '' : input.preTaxRetirement}
                   placeholder="0"
                   onChange={(e) =>
                     updateField('preTaxRetirement', parseNumericInput(e.target.value))
                   }
-                  className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                  className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
                 />
               </div>
             </div>
@@ -246,148 +289,66 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                   Deduction Method
                 </span>
                 <span className="font-mono text-xs text-slate-500 tabular-nums">
-                  Standard: {formatMoney(usStandardDeduction, 'US')}
+                  Std: {formatMoney(usYearConfig.standardDeduction[input.filingStatus], 'US')}
                 </span>
               </div>
               <div
                 role="group"
-                aria-label="Deduction Method"
+                aria-label="Deduction Type"
                 className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1"
               >
-                <button
-                  type="button"
-                  aria-pressed={input.deductionType === 'standard'}
-                  onClick={() => updateField('deductionType', 'standard')}
-                  className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap ${
-                    input.deductionType === 'standard'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Standard
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={input.deductionType === 'itemized'}
-                  onClick={() => updateField('deductionType', 'itemized')}
-                  className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap ${
-                    input.deductionType === 'itemized'
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Itemized
-                </button>
+                {(['standard', 'itemized'] as const).map((mode) => {
+                  const active = input.deductionType === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => updateField('deductionType', mode)}
+                      className={`rounded-md py-1.5 text-xs font-medium capitalize transition-colors ${
+                        active
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  );
+                })}
               </div>
 
               {input.deductionType === 'itemized' && (
-                <div className="mt-3">
-                  <label
-                    htmlFor="itemized-deductions"
-                    className="block text-xs font-medium text-slate-600"
+                <div className="relative mt-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400"
                   >
-                    Itemized Deductions Amount
-                  </label>
-                  <div className="relative mt-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400"
-                    >
-                      $
-                    </span>
-                    <input
-                      id="itemized-deductions"
-                      type="number"
-                      min={0}
-                      step={500}
-                      value={
-                        input.itemizedDeductions === 0 ? '' : input.itemizedDeductions
-                      }
-                      placeholder="0"
-                      onChange={(e) =>
-                        updateField(
-                          'itemizedDeductions',
-                          parseNumericInput(e.target.value)
-                        )
-                      }
-                      className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
-                    />
-                  </div>
+                    $
+                  </span>
+                  <input
+                    id="itemized-deductions"
+                    aria-label="Itemized Deductions Amount"
+                    type="number"
+                    min={0}
+                    step={500}
+                    value={input.itemizedDeductions === 0 ? '' : input.itemizedDeductions}
+                    placeholder="0"
+                    onChange={(e) =>
+                      updateField('itemizedDeductions', parseNumericInput(e.target.value))
+                    }
+                    className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                  />
                 </div>
               )}
             </div>
 
-            <div className="border-t border-slate-100 pt-4">
+            <div>
               <label
-                htmlFor="state-preset"
+                htmlFor="tax-credits"
                 className="block text-xs font-medium text-slate-600"
               >
-                State Income Tax Estimate
+                Federal Tax Credits (CTC, Energy, etc.)
               </label>
-              <select
-                id="state-preset"
-                value={
-                  STATE_PRESETS.find(
-                    (s) => Math.abs(s.rate - input.stateTaxRate) < 0.001
-                  )?.code ?? 'CUSTOM'
-                }
-                onChange={(e) => {
-                  const preset = STATE_PRESETS.find((s) => s.code === e.target.value);
-                  if (preset) updateField('stateTaxRate', preset.rate);
-                }}
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
-              >
-                {STATE_PRESETS.map((state) => (
-                  <option key={state.code} value={state.code}>
-                    {state.name}
-                  </option>
-                ))}
-                <option value="CUSTOM">Custom Effective Rate</option>
-              </select>
-
-              <div className="mt-2.5 flex items-center justify-between gap-3">
-                <label
-                  htmlFor="state-tax-rate"
-                  className="text-xs text-slate-500 whitespace-nowrap"
-                >
-                  Effective State Rate (%)
-                </label>
-                <div className="relative w-28">
-                  <input
-                    id="state-tax-rate"
-                    type="number"
-                    min={0}
-                    max={20}
-                    step={0.1}
-                    value={input.stateTaxRate}
-                    onChange={(e) =>
-                      updateField(
-                        'stateTaxRate',
-                        Math.min(20, parseNumericInput(e.target.value))
-                      )
-                    }
-                    className="block w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-3 pr-7 text-right font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center font-mono text-xs text-slate-400"
-                  >
-                    %
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-baseline justify-between gap-2">
-                <label
-                  htmlFor="tax-credits"
-                  className="block text-xs font-medium text-slate-600"
-                >
-                  Federal Tax Credits
-                </label>
-                <span className="text-xs text-slate-400">Child, EV, Education</span>
-              </div>
               <div className="relative mt-1.5">
                 <span
                   aria-hidden="true"
@@ -405,211 +366,180 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                   onChange={(e) =>
                     updateField('taxCredits', parseNumericInput(e.target.value))
                   }
-                  className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                  className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
                 />
               </div>
             </div>
-          </>
+          </div>
         )}
 
-        {/* INDIA-SPECIFIC CONTROLS */}
+        {/* ================= INDIA SPECIFIC INPUTS ================= */}
         {input.country === 'IN' && (
-          <>
-            <div className="border-t border-slate-100 pt-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="block text-xs font-medium text-slate-600">
-                  Tax Regime
-                </span>
-                <span className="text-xs text-slate-400">Auto-compared on right</span>
-              </div>
+          <div className="space-y-4 border-t border-slate-100 pt-4">
+            <div>
+              <span className="block text-xs font-medium text-slate-600">
+                India Tax Regime
+              </span>
               <div
                 role="group"
                 aria-label="India Tax Regime"
                 className="mt-1.5 grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1"
               >
-                {(['new', 'old'] as IndiaRegime[]).map((regime) => {
-                  const active = input.indiaRegime === regime;
+                {(
+                  [
+                    { id: 'new', label: 'New Regime' },
+                    { id: 'old', label: 'Old Regime' },
+                  ] as Array<{ id: IndiaRegime; label: string }>
+                ).map((item) => {
+                  const active = input.indiaRegime === item.id;
                   return (
                     <button
-                      key={regime}
+                      key={item.id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => updateField('indiaRegime', regime)}
-                      className={`rounded-md py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                      onClick={() => updateField('indiaRegime', item.id)}
+                      className={`rounded-md py-1.5 text-xs font-medium transition-colors ${
                         active
                           ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      {regime === 'new' ? 'New Regime' : 'Old Regime'}
+                      {item.label}
                     </button>
                   );
                 })}
               </div>
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-slate-500">
                 {input.indiaRegime === 'new'
-                  ? 'Includes ₹75,000 standard deduction (salaried) and zero tax up to ₹12L taxable income u/s 87A.'
-                  : 'Enter your Old Regime exemptions below to compare against the New Regime.'}
+                  ? 'Zero tax up to ₹12L taxable income (₹12.75L salaried) under FY 2025-26 Section 87A.'
+                  : 'Allows Section 80C, 80D, HRA, and NPS deductions.'}
               </p>
             </div>
 
-            <div className="space-y-4 border-t border-slate-100 pt-4">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-semibold text-slate-700">
-                  Old Regime Deductions
-                </span>
-                <span className="text-xs text-slate-400">Used for comparison</span>
-              </div>
+            {input.indiaRegime === 'old' && (
+              <div className="space-y-3.5">
+                <div>
+                  <div className="flex items-baseline justify-between">
+                    <label
+                      htmlFor="in-80c"
+                      className="block text-xs font-medium text-slate-600"
+                    >
+                      Section 80C (PF, ELSS, PPF)
+                    </label>
+                    <span className="text-xs text-slate-400">Cap ₹1.5L</span>
+                  </div>
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
+                      ₹
+                    </span>
+                    <input
+                      id="in-80c"
+                      type="number"
+                      min={0}
+                      max={150000}
+                      step={5000}
+                      value={input.indiaSection80C === 0 ? '' : input.indiaSection80C}
+                      placeholder="0"
+                      onChange={(e) =>
+                        updateField('indiaSection80C', parseNumericInput(e.target.value))
+                      }
+                      className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                    />
+                  </div>
+                </div>
 
-              <div>
-                <div className="flex items-baseline justify-between">
+                <div>
                   <label
-                    htmlFor="india-80c"
+                    htmlFor="in-80d"
                     className="block text-xs font-medium text-slate-600"
                   >
-                    Section 80C (EPF, ELSS, PPF)
+                    Section 80D (Health Insurance)
                   </label>
-                  <span className="text-xs text-slate-400">Max ₹1.5L</span>
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
+                      ₹
+                    </span>
+                    <input
+                      id="in-80d"
+                      type="number"
+                      min={0}
+                      step={5000}
+                      value={input.indiaSection80D === 0 ? '' : input.indiaSection80D}
+                      placeholder="0"
+                      onChange={(e) =>
+                        updateField('indiaSection80D', parseNumericInput(e.target.value))
+                      }
+                      className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                    />
+                  </div>
                 </div>
-                <div className="relative mt-1">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400"
-                  >
-                    ₹
-                  </span>
-                  <input
-                    id="india-80c"
-                    type="number"
-                    min={0}
-                    max={150000}
-                    step={5000}
-                    value={input.indiaSection80C === 0 ? '' : input.indiaSection80C}
-                    placeholder="0"
-                    onChange={(e) =>
-                      updateField(
-                        'indiaSection80C',
-                        Math.min(150000, parseNumericInput(e.target.value))
-                      )
-                    }
-                    className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
-                  />
-                </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="india-80d"
-                  className="block text-xs font-medium text-slate-600"
-                >
-                  Section 80D (Health Insurance)
-                </label>
-                <div className="relative mt-1">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400"
+                <div>
+                  <label
+                    htmlFor="in-hra"
+                    className="block text-xs font-medium text-slate-600"
                   >
-                    ₹
-                  </span>
-                  <input
-                    id="india-80d"
-                    type="number"
-                    min={0}
-                    max={100000}
-                    step={2500}
-                    value={input.indiaSection80D === 0 ? '' : input.indiaSection80D}
-                    placeholder="0"
-                    onChange={(e) =>
-                      updateField(
-                        'indiaSection80D',
-                        Math.min(100000, parseNumericInput(e.target.value))
-                      )
-                    }
-                    className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
-                  />
+                    HRA Exemption
+                  </label>
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
+                      ₹
+                    </span>
+                    <input
+                      id="in-hra"
+                      type="number"
+                      min={0}
+                      step={10000}
+                      value={input.indiaHraExemption === 0 ? '' : input.indiaHraExemption}
+                      placeholder="0"
+                      onChange={(e) =>
+                        updateField('indiaHraExemption', parseNumericInput(e.target.value))
+                      }
+                      className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor="india-hra"
-                  className="block text-xs font-medium text-slate-600"
-                >
-                  HRA &amp; LTA Exemption
-                </label>
-                <div className="relative mt-1">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400"
+                <div>
+                  <label
+                    htmlFor="in-other"
+                    className="block text-xs font-medium text-slate-600"
                   >
-                    ₹
-                  </span>
-                  <input
-                    id="india-hra"
-                    type="number"
-                    min={0}
-                    step={10000}
-                    value={
-                      input.indiaHraExemption === 0 ? '' : input.indiaHraExemption
-                    }
-                    placeholder="0"
-                    onChange={(e) =>
-                      updateField(
-                        'indiaHraExemption',
-                        parseNumericInput(e.target.value)
-                      )
-                    }
-                    className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
-                  />
+                    NPS 80CCD(1B) / Home Loan Interest
+                  </label>
+                  <div className="relative mt-1">
+                    <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
+                      ₹
+                    </span>
+                    <input
+                      id="in-other"
+                      type="number"
+                      min={0}
+                      step={10000}
+                      value={
+                        input.indiaOtherDeductions === 0 ? '' : input.indiaOtherDeductions
+                      }
+                      placeholder="0"
+                      onChange={(e) =>
+                        updateField(
+                          'indiaOtherDeductions',
+                          parseNumericInput(e.target.value)
+                        )
+                      }
+                      className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                    />
+                  </div>
                 </div>
               </div>
-
-              <div>
-                <label
-                  htmlFor="india-other"
-                  className="block text-xs font-medium text-slate-600"
-                >
-                  Home Loan Interest (24b) / NPS (80CCD)
-                </label>
-                <div className="relative mt-1">
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400"
-                  >
-                    ₹
-                  </span>
-                  <input
-                    id="india-other"
-                    type="number"
-                    min={0}
-                    step={10000}
-                    value={
-                      input.indiaOtherDeductions === 0
-                        ? ''
-                        : input.indiaOtherDeductions
-                    }
-                    placeholder="0"
-                    onChange={(e) =>
-                      updateField(
-                        'indiaOtherDeductions',
-                        parseNumericInput(e.target.value)
-                      )
-                    }
-                    className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
-                  />
-                </div>
-              </div>
-            </div>
-          </>
+            )}
+          </div>
         )}
 
-        {/* UK-SPECIFIC CONTROLS */}
+        {/* ================= UK SPECIFIC INPUTS ================= */}
         {input.country === 'UK' && (
-          <>
-            <div className="border-t border-slate-100 pt-4">
-              <span className="block text-xs font-medium text-slate-600">
-                Tax Region
-              </span>
+          <div className="space-y-4 border-t border-slate-100 pt-4">
+            <div>
+              <span className="block text-xs font-medium text-slate-600">UK Region</span>
               <div
                 role="group"
                 aria-label="UK Tax Region"
@@ -620,21 +550,21 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                     { id: 'england_wales_ni', label: 'England / Wales / NI' },
                     { id: 'scotland', label: 'Scotland' },
                   ] as Array<{ id: UkRegion; label: string }>
-                ).map((region) => {
-                  const active = input.ukRegion === region.id;
+                ).map((item) => {
+                  const active = input.ukRegion === item.id;
                   return (
                     <button
-                      key={region.id}
+                      key={item.id}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => updateField('ukRegion', region.id)}
-                      className={`rounded-md px-2 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                      onClick={() => updateField('ukRegion', item.id)}
+                      className={`rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
                         active
                           ? 'bg-white text-slate-900 shadow-xs'
                           : 'text-slate-600 hover:text-slate-900'
                       }`}
                     >
-                      {region.label}
+                      {item.label}
                     </button>
                   );
                 })}
@@ -642,20 +572,14 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
             </div>
 
             <div>
-              <div className="flex items-baseline justify-between gap-2">
-                <label
-                  htmlFor="uk-pension"
-                  className="block text-xs font-medium text-slate-600"
-                >
-                  Pension Contribution (Annual)
-                </label>
-                <span className="text-xs text-slate-400">Restores allowance</span>
-              </div>
+              <label
+                htmlFor="uk-pension"
+                className="block text-xs font-medium text-slate-600"
+              >
+                Annual Pension Contribution (Salary Sacrifice / SIPP)
+              </label>
               <div className="relative mt-1.5">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400"
-                >
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
                   £
                 </span>
                 <input
@@ -668,9 +592,12 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                   onChange={(e) =>
                     updateField('ukPension', parseNumericInput(e.target.value))
                   }
-                  className="block w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                  className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
                 />
               </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Reduces adjusted net income and helps preserve Personal Allowance above £100k.
+              </p>
             </div>
 
             <div>
@@ -686,7 +613,7 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                 onChange={(e) =>
                   updateField('ukStudentLoan', e.target.value as UkStudentLoanPlan)
                 }
-                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
               >
                 <option value="none">No Student Loan</option>
                 <option value="plan1">Plan 1 (9% over £26,065)</option>
@@ -695,7 +622,180 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                 <option value="postgrad">Postgraduate Loan (6% over £21,000)</option>
               </select>
             </div>
-          </>
+          </div>
+        )}
+
+        {/* ================= CANADA SPECIFIC INPUTS ================= */}
+        {input.country === 'CA' && (
+          <div className="space-y-4 border-t border-slate-100 pt-4">
+            <div>
+              <label
+                htmlFor="ca-province"
+                className="block text-xs font-medium text-slate-600"
+              >
+                Province of Residence
+              </label>
+              <select
+                id="ca-province"
+                value={input.caProvince}
+                onChange={(e) =>
+                  updateField('caProvince', e.target.value as CaProvince)
+                }
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+              >
+                {(Object.keys(CA_PROVINCE_LABELS) as CaProvince[]).map((prov) => (
+                  <option key={prov} value={prov}>
+                    {CA_PROVINCE_LABELS[prov]} ({prov})
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-500">
+                {input.caProvince === 'ON'
+                  ? 'Includes Ontario Surtax (20% / 36%).'
+                  : input.caProvince === 'QC'
+                    ? 'Applies 16.5% Quebec federal tax abatement & Revenu Québec brackets.'
+                    : 'Applies progressive provincial brackets and BPA credit.'}
+              </p>
+            </div>
+
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor="ca-rrsp"
+                  className="block text-xs font-medium text-slate-600"
+                >
+                  RRSP Contribution Deduction
+                </label>
+                <span className="text-xs text-slate-400">Up to 18%</span>
+              </div>
+              <div className="relative mt-1.5">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
+                  C$
+                </span>
+                <input
+                  id="ca-rrsp"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  value={input.caRrsp === 0 ? '' : input.caRrsp}
+                  placeholder="0"
+                  onChange={(e) =>
+                    updateField('caRrsp', parseNumericInput(e.target.value))
+                  }
+                  className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor="ca-fhsa"
+                  className="block text-xs font-medium text-slate-600"
+                >
+                  FHSA First Home Savings Deduction
+                </label>
+                <span className="text-xs text-slate-400">Max C$8k/yr</span>
+              </div>
+              <div className="relative mt-1.5">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
+                  C$
+                </span>
+                <input
+                  id="ca-fhsa"
+                  type="number"
+                  min={0}
+                  max={8000}
+                  step={500}
+                  value={input.caFhsa === 0 ? '' : input.caFhsa}
+                  placeholder="0"
+                  onChange={(e) =>
+                    updateField('caFhsa', parseNumericInput(e.target.value))
+                  }
+                  className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= AUSTRALIA SPECIFIC INPUTS ================= */}
+        {input.country === 'AU' && (
+          <div className="space-y-4 border-t border-slate-100 pt-4">
+            <div>
+              <div className="flex items-baseline justify-between gap-2">
+                <label
+                  htmlFor="au-super"
+                  className="block text-xs font-medium text-slate-600"
+                >
+                  Concessional Super Salary Sacrifice
+                </label>
+                <span className="text-xs text-slate-400">Cap A$30k</span>
+              </div>
+              <div className="relative mt-1.5">
+                <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
+                  A$
+                </span>
+                <input
+                  id="au-super"
+                  type="number"
+                  min={0}
+                  max={30000}
+                  step={1000}
+                  value={input.auSuperSacrifice === 0 ? '' : input.auSuperSacrifice}
+                  placeholder="0"
+                  onChange={(e) =>
+                    updateField('auSuperSacrifice', parseNumericInput(e.target.value))
+                  }
+                  className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <label
+                  htmlFor="au-hospital-cover"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Private Hospital Cover
+                </label>
+                <p className="text-xs text-slate-500">
+                  Exempts Medicare Levy Surcharge above A$101k
+                </p>
+              </div>
+              <input
+                id="au-hospital-cover"
+                type="checkbox"
+                checked={input.auHasPrivateHospitalCover}
+                onChange={(e) =>
+                  updateField('auHasPrivateHospitalCover', e.target.checked)
+                }
+                className="h-4 w-4 rounded border-slate-300 text-teal-700 accent-teal-700 focus:ring-teal-700"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <label
+                  htmlFor="au-help-debt"
+                  className="block text-xs font-medium text-slate-700"
+                >
+                  Compulsory HELP / HECS Debt
+                </label>
+                <p className="text-xs text-slate-500">
+                  Applies ATO FY 2025-26 marginal repayment over A$67k
+                </p>
+              </div>
+              <input
+                id="au-help-debt"
+                type="checkbox"
+                checked={input.auHasHelpDebt}
+                onChange={(e) => updateField('auHasHelpDebt', e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-teal-700 accent-teal-700 focus:ring-teal-700"
+              />
+            </div>
+          </div>
         )}
       </div>
     </section>

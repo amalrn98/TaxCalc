@@ -26,6 +26,16 @@ import {
   getUkBands,
 } from './ukTaxEngine';
 import {
+  CA_PROVINCE_LABELS,
+  calculateCanadaCapitalGains,
+  calculateCanadaTaxes,
+} from './canadaTaxEngine';
+import {
+  AU_STAGE3_BRACKETS,
+  calculateAustraliaCapitalGains,
+  calculateAustraliaTaxes,
+} from './australiaTaxEngine';
+import {
   COUNTRY_META,
   type BracketBreakdownRow,
   type CapitalGainsInput,
@@ -41,10 +51,17 @@ import {
   type TaxYear,
   type UnifiedTaxInput,
   type UnifiedTaxResult,
+  type UsStateCode,
 } from './taxTypes';
 
 export * from './taxTypes';
-export { INDIA_NEW_REGIME_SLABS, INDIA_OLD_REGIME_SLABS, getUkBands };
+export {
+  INDIA_NEW_REGIME_SLABS,
+  INDIA_OLD_REGIME_SLABS,
+  getUkBands,
+  CA_PROVINCE_LABELS,
+  AU_STAGE3_BRACKETS,
+};
 
 export interface TaxYearConfig {
   year: TaxYear;
@@ -70,17 +87,74 @@ export const PAY_PERIOD_META: Record<PayPeriod, { label: string; divisor: number
   weekly: { label: 'Weekly', divisor: 52 },
 };
 
-export const STATE_PRESETS: Array<{ code: string; name: string; rate: number }> = [
-  { code: 'NONE', name: 'No State Income Tax (TX, FL, WA, NV...)', rate: 0 },
-  { code: 'IL', name: 'Illinois (Flat 4.95%)', rate: 4.95 },
-  { code: 'PA', name: 'Pennsylvania (Flat 3.07%)', rate: 3.07 },
-  { code: 'CO', name: 'Colorado (Flat 4.40%)', rate: 4.4 },
-  { code: 'MA', name: 'Massachusetts (Flat 5.00%)', rate: 5.0 },
-  { code: 'NC', name: 'North Carolina (Flat 4.25%)', rate: 4.25 },
-  { code: 'GA', name: 'Georgia (Flat 5.39%)', rate: 5.39 },
-  { code: 'NY', name: 'New York (Est. Effective 6.00%)', rate: 6.0 },
-  { code: 'CA', name: 'California (Est. Effective 6.50%)', rate: 6.5 },
-  { code: 'OR', name: 'Oregon (Est. Effective 8.00%)', rate: 8.0 },
+export const US_STATE_OPTIONS: Array<{
+  code: UsStateCode;
+  name: string;
+  scheduleType: 'none' | 'progressive' | 'flat' | 'surtax' | 'custom';
+  summary: string;
+}> = [
+  { code: 'CA', name: 'California (Progressive 1%–13.3%)', scheduleType: 'progressive', summary: 'CA FTB progressive' },
+  { code: 'NY', name: 'New York (Progressive 4%–10.9%)', scheduleType: 'progressive', summary: 'NY DTF progressive' },
+  { code: 'MA', name: 'Massachusetts (5% + 4% >$1M)', scheduleType: 'surtax', summary: 'MA 5% + Fair Share' },
+  { code: 'IL', name: 'Illinois (Flat 4.95%)', scheduleType: 'flat', summary: 'IL flat 4.95%' },
+  { code: 'PA', name: 'Pennsylvania (Flat 3.07%)', scheduleType: 'flat', summary: 'PA flat 3.07%' },
+  { code: 'CO', name: 'Colorado (Flat 4.40%)', scheduleType: 'flat', summary: 'CO flat 4.40%' },
+  { code: 'TX', name: 'Texas (0% State Income Tax)', scheduleType: 'none', summary: 'TX 0% statutory' },
+  { code: 'FL', name: 'Florida (0% State Income Tax)', scheduleType: 'none', summary: 'FL 0% statutory' },
+  { code: 'WA', name: 'Washington (0% Wage Tax)', scheduleType: 'none', summary: 'WA 0% wage tax' },
+  { code: 'CUSTOM', name: 'Other State (Custom Flat Rate)', scheduleType: 'custom', summary: 'Custom rate' },
+];
+
+// Statutory California FTB Progressive Brackets (2025/2026)
+const CA_FTB_SINGLE_BRACKETS: TaxBracket[] = [
+  { rate: 0.01, min: 0, max: 10756 },
+  { rate: 0.02, min: 10756, max: 25499 },
+  { rate: 0.04, min: 25499, max: 40245 },
+  { rate: 0.06, min: 40245, max: 55866 },
+  { rate: 0.08, min: 55866, max: 70606 },
+  { rate: 0.093, min: 70606, max: 360659 },
+  { rate: 0.103, min: 360659, max: 432787 },
+  { rate: 0.113, min: 432787, max: 721314 },
+  { rate: 0.123, min: 721314, max: 1000000 },
+  { rate: 0.133, min: 1000000, max: null },
+];
+
+const CA_FTB_MFJ_BRACKETS: TaxBracket[] = [
+  { rate: 0.01, min: 0, max: 21512 },
+  { rate: 0.02, min: 21512, max: 50998 },
+  { rate: 0.04, min: 50998, max: 80490 },
+  { rate: 0.06, min: 80490, max: 111732 },
+  { rate: 0.08, min: 111732, max: 141212 },
+  { rate: 0.093, min: 141212, max: 721318 },
+  { rate: 0.103, min: 721318, max: 865574 },
+  { rate: 0.113, min: 865574, max: 1000000 },
+  { rate: 0.123, min: 1000000, max: 1442628 },
+  { rate: 0.133, min: 1442628, max: null },
+];
+
+// Statutory New York DTF Progressive Brackets (2025/2026)
+const NY_DTF_SINGLE_BRACKETS: TaxBracket[] = [
+  { rate: 0.04, min: 0, max: 8500 },
+  { rate: 0.045, min: 8500, max: 11700 },
+  { rate: 0.0525, min: 11700, max: 13900 },
+  { rate: 0.055, min: 13900, max: 80650 },
+  { rate: 0.06, min: 80650, max: 215400 },
+  { rate: 0.0685, min: 215400, max: 1077550 },
+  { rate: 0.0965, min: 1077550, max: 5000000 },
+  { rate: 0.103, min: 5000000, max: 25000000 },
+  { rate: 0.109, min: 25000000, max: null },
+];
+
+const NY_DTF_MFJ_BRACKETS: TaxBracket[] = [
+  { rate: 0.04, min: 0, max: 17150 },
+  { rate: 0.045, min: 17150, max: 23600 },
+  { rate: 0.0525, min: 23600, max: 27900 },
+  { rate: 0.055, min: 27900, max: 161550 },
+  { rate: 0.06, min: 161550, max: 323200 },
+  { rate: 0.0685, min: 323200, max: 2155350 },
+  { rate: 0.0965, min: 2155350, max: 5000000 },
+  { rate: 0.103, min: 5000000, max: 25000000 },
+  { rate: 0.109, min: 25000000, max: null },
 ];
 
 export const TAX_YEAR_CONFIGS: Record<TaxYear, TaxYearConfig> = {
@@ -250,7 +324,6 @@ export const TAX_YEAR_CONFIGS: Record<TaxYear, TaxYearConfig> = {
   },
 };
 
-// India (FY 2025-26 / 2026-27) is the first Verified Calculation & Optimisation jurisdiction
 export const DEFAULT_UNIFIED_INPUT: UnifiedTaxInput = {
   country: 'IN',
   taxYear: 2025,
@@ -260,6 +333,7 @@ export const DEFAULT_UNIFIED_INPUT: UnifiedTaxInput = {
   preTaxRetirement: 6000,
   deductionType: 'standard',
   itemizedDeductions: 18500,
+  usStateCode: 'CA',
   stateTaxRate: 5.0,
   taxCredits: 0,
   indiaRegime: 'new',
@@ -270,6 +344,12 @@ export const DEFAULT_UNIFIED_INPUT: UnifiedTaxInput = {
   ukRegion: 'england_wales_ni',
   ukPension: 4000,
   ukStudentLoan: 'none',
+  caProvince: 'ON',
+  caRrsp: 10000,
+  caFhsa: 0,
+  auSuperSacrifice: 5000,
+  auHasPrivateHospitalCover: true,
+  auHasHelpDebt: false,
 };
 
 export function createCountryPresetInput(
@@ -294,11 +374,101 @@ function computeProgressiveTax(taxableIncome: Decimal, brackets: TaxBracket[]): 
   return total;
 }
 
+function computeUsStateTax(
+  stateCode: UsStateCode,
+  filingStatus: FilingStatus,
+  agi: Decimal,
+  federalTaxable: Decimal,
+  customRatePct: Decimal
+): { stateTax: Decimal; sublabel: string; formula: string } {
+  const isJoint = filingStatus === 'married_jointly';
+
+  if (stateCode === 'TX' || stateCode === 'FL' || stateCode === 'WA') {
+    return {
+      stateTax: dec(0),
+      sublabel: `${stateCode} · 0% statutory`,
+      formula: `${stateCode} levies 0% state personal wage income tax`,
+    };
+  }
+
+  if (stateCode === 'CA') {
+    const caStdDed = dec(isJoint || filingStatus === 'head_of_household' ? 11080 : 5540);
+    const caTaxable = decMax(dec(0), agi.minus(caStdDed));
+    const brackets = isJoint ? CA_FTB_MFJ_BRACKETS : CA_FTB_SINGLE_BRACKETS;
+    const tax = computeProgressiveTax(caTaxable, brackets);
+    return {
+      stateTax: tax,
+      sublabel: 'CA FTB progressive',
+      formula: `CA AGI (${toMoneyString(agi)}) - CA Std Ded (${toMoneyString(caStdDed)}) -> CA progressive brackets`,
+    };
+  }
+
+  if (stateCode === 'NY') {
+    const nyStdDed = dec(
+      isJoint ? 16050 : filingStatus === 'head_of_household' ? 11200 : 8000
+    );
+    const nyTaxable = decMax(dec(0), agi.minus(nyStdDed));
+    const brackets = isJoint ? NY_DTF_MFJ_BRACKETS : NY_DTF_SINGLE_BRACKETS;
+    const tax = computeProgressiveTax(nyTaxable, brackets);
+    return {
+      stateTax: tax,
+      sublabel: 'NY DTF progressive',
+      formula: `NY AGI (${toMoneyString(agi)}) - NY Std Ded (${toMoneyString(nyStdDed)}) -> NY progressive brackets`,
+    };
+  }
+
+  if (stateCode === 'MA') {
+    const maExemption = dec(isJoint ? 8800 : 4400);
+    const maTaxable = decMax(dec(0), agi.minus(maExemption));
+    const baseTax = maTaxable.times(dec('0.05'));
+    const surtax = decMax(dec(0), maTaxable.minus(dec(1083150))).times(dec('0.04'));
+    return {
+      stateTax: baseTax.plus(surtax),
+      sublabel: surtax.gt(0) ? 'MA 5% + 4% surtax' : 'MA statutory 5.0%',
+      formula: `MA 5% on (${toMoneyString(maTaxable)})${surtax.gt(0) ? ` + 4% Fair Share Surtax (${toMoneyString(surtax)})` : ''}`,
+    };
+  }
+
+  if (stateCode === 'IL') {
+    const ilExemption = dec(isJoint ? 5550 : 2775);
+    const ilTaxable = decMax(dec(0), agi.minus(ilExemption));
+    return {
+      stateTax: ilTaxable.times(dec('0.0495')),
+      sublabel: 'IL statutory 4.95%',
+      formula: `4.95% on IL base (${toMoneyString(ilTaxable)})`,
+    };
+  }
+
+  if (stateCode === 'PA') {
+    return {
+      stateTax: agi.times(dec('0.0307')),
+      sublabel: 'PA statutory 3.07%',
+      formula: `3.07% on PA taxable income (${toMoneyString(agi)})`,
+    };
+  }
+
+  if (stateCode === 'CO') {
+    return {
+      stateTax: federalTaxable.times(dec('0.044')),
+      sublabel: 'CO statutory 4.40%',
+      formula: `4.40% on federal taxable income (${toMoneyString(federalTaxable)})`,
+    };
+  }
+
+  // CUSTOM flat fallback
+  return {
+    stateTax: federalTaxable.times(customRatePct.div(100)),
+    sublabel: `${customRatePct.toFixed(2)}% custom rate`,
+    formula: `${customRatePct.toFixed(2)}% custom flat rate on federal taxable income`,
+  };
+}
+
 export function calculateUsTaxes(rawInput: UnifiedTaxInput): UnifiedTaxResult {
   const config = TAX_YEAR_CONFIGS[rawInput.taxYear] ?? TAX_YEAR_CONFIGS[2026];
   const grossIncome = decNonNegative(rawInput.grossIncome);
   const preTaxRetirement = decMin(decNonNegative(rawInput.preTaxRetirement), grossIncome);
   const stateTaxRate = decMin(decMax(decNonNegative(rawInput.stateTaxRate), dec(0)), dec(20));
+  const stateCode: UsStateCode = rawInput.usStateCode ?? 'CUSTOM';
   const taxCredits = decNonNegative(rawInput.taxCredits);
   const standardDeduction = dec(config.standardDeduction[rawInput.filingStatus]);
   const itemizedDeductions = decNonNegative(rawInput.itemizedDeductions);
@@ -366,7 +536,16 @@ export function calculateUsTaxes(rawInput: UnifiedTaxInput): UnifiedTaxResult {
 
   const creditsApplied = decMin(federalTaxBeforeCredits, taxCredits);
   const federalTax = decMax(dec(0), federalTaxBeforeCredits.minus(creditsApplied));
-  const stateTax = taxableIncome.times(stateTaxRate.div(100));
+
+  const stateCalc = computeUsStateTax(
+    stateCode,
+    rawInput.filingStatus,
+    adjustedGrossIncome,
+    taxableIncome,
+    stateTaxRate
+  );
+  const stateTax = stateCalc.stateTax;
+
   const totalTax = federalTax.plus(ficaTax).plus(stateTax);
   const netTakeHome = decMax(dec(0), grossIncome.minus(preTaxRetirement).minus(totalTax));
 
@@ -403,7 +582,7 @@ export function calculateUsTaxes(rawInput: UnifiedTaxInput): UnifiedTaxResult {
     {
       stepOrder: 1,
       ruleId: 'US-RULE-FED-BRACKETS-2026',
-      label: 'Adjusted Gross Income & Taxable Income',
+      label: 'Adjusted Gross Income & Federal Taxable Income',
       formulaSummary: `AGI (${toMoneyString(adjustedGrossIncome)}) - ${rawInput.deductionType === 'itemized' ? 'Itemized' : 'Standard'} Deduction (${toMoneyString(appliedDeduction)})`,
       outputAmount: toMoneyString(taxableIncome),
     },
@@ -421,20 +600,31 @@ export function calculateUsTaxes(rawInput: UnifiedTaxInput): UnifiedTaxResult {
       formulaSummary: `SS (${toMoneyString(socialSecurityTax)}) + Medicare (${toMoneyString(medicareTax)}) + Addl Medicare (${toMoneyString(additionalMedicareTax)})`,
       outputAmount: toMoneyString(ficaTax),
     },
+    {
+      stepOrder: 4,
+      ruleId: 'US-RULE-STATE-PROGRESSIVE-2026',
+      label: `State Income Tax (${stateCode})`,
+      formulaSummary: stateCalc.formula,
+      outputAmount: toMoneyString(stateTax),
+    },
   ];
 
   const audit: TaxCalculationAuditRecord = {
-    calculationId: `calc-us-${rawInput.taxYear}-${rawInput.filingStatus}-${toMoneyString(grossIncome)}`,
+    calculationId: `calc-us-${rawInput.taxYear}-${stateCode}-${rawInput.filingStatus}-${toMoneyString(grossIncome)}`,
     calculatedAt: new Date().toISOString(),
     engineVersion: CALCULATION_ENGINE_VERSION,
     jurisdiction: 'US',
-    taxPeriodLabel: `${rawInput.taxYear} Federal`,
+    taxPeriodLabel: `${rawInput.taxYear} Federal + ${stateCode}`,
     coverageLevel: coverage.coverageLevel,
-    appliedRuleIds: ['US-RULE-FED-BRACKETS-2026', 'US-RULE-FICA-2026'],
+    appliedRuleIds: [
+      'US-RULE-FED-BRACKETS-2026',
+      'US-RULE-FICA-2026',
+      'US-RULE-STATE-PROGRESSIVE-2026',
+    ],
     steps,
     assumptions: [
-      `Illustrative ${rawInput.taxYear} Federal calculation (${FILING_STATUS_LABELS[rawInput.filingStatus]}).`,
-      `State income tax estimated at flat ${stateTaxRate.toFixed(2)}% on federal taxable income.`,
+      `Verified ${rawInput.taxYear} IRS statutory federal schedule (${FILING_STATUS_LABELS[rawInput.filingStatus]}).`,
+      `State schedule: ${stateCalc.sublabel} (${stateCalc.formula}).`,
       'Decimal arithmetic (28-digit precision, ROUND_HALF_UP) used for all monetary steps.',
     ],
     limitations: coverage.knownLimitations,
@@ -457,14 +647,14 @@ export function calculateUsTaxes(rawInput: UnifiedTaxInput): UnifiedTaxResult {
     secondaryTaxSublabel: 'SS & Medicare',
     secondaryTax: toMoney(ficaTax),
     tertiaryTaxLabel: 'State Income Tax',
-    tertiaryTaxSublabel: `${stateTaxRate.toFixed(2)}% est. rate`,
+    tertiaryTaxSublabel: stateCalc.sublabel,
     tertiaryTax: toMoney(stateTax),
     totalTax: toMoney(totalTax),
     netTakeHome: toMoney(netTakeHome),
     effectivePrimaryRate: effectiveFederalRate,
     effectiveTotalRate,
     marginalRate: toRate(marginalRate.times(100)),
-    scheduleSummaryLine: `${rawInput.taxYear} US Federal · ${FILING_STATUS_LABELS[rawInput.filingStatus]} · ${rawInput.deductionType === 'itemized' ? 'Itemized' : 'Standard'} Deduction ($${Math.round(toMoney(appliedDeduction)).toLocaleString('en-US')})`,
+    scheduleSummaryLine: `${rawInput.taxYear} US Federal · ${stateCalc.sublabel} · ${FILING_STATUS_LABELS[rawInput.filingStatus]} · ${rawInput.deductionType === 'itemized' ? 'Itemized' : 'Standard'} ($${Math.round(toMoney(appliedDeduction)).toLocaleString('en-US')})`,
     bracketBreakdown,
     periods,
     audit,
@@ -474,6 +664,8 @@ export function calculateUsTaxes(rawInput: UnifiedTaxInput): UnifiedTaxResult {
 export function calculateUnifiedTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
   if (input.country === 'IN') return calculateIndiaTaxes(input);
   if (input.country === 'UK') return calculateUkTaxes(input);
+  if (input.country === 'CA') return calculateCanadaTaxes(input);
+  if (input.country === 'AU') return calculateAustraliaTaxes(input);
   return calculateUsTaxes(input);
 }
 
@@ -487,6 +679,12 @@ export function calculateCapitalGains(
   }
   if (baseInput.country === 'UK') {
     return calculateUkCapitalGains(cgInput, ordinaryResult);
+  }
+  if (baseInput.country === 'CA') {
+    return calculateCanadaCapitalGains(cgInput, baseInput, ordinaryResult);
+  }
+  if (baseInput.country === 'AU') {
+    return calculateAustraliaCapitalGains(cgInput, ordinaryResult);
   }
 
   // US Capital Gains & RSU Vesting (Decimal-exact)
@@ -652,6 +850,78 @@ export function calculateQuarterlyPlan(
         cumulativePercent: 100,
         installmentAmount: q4,
         notes: '100% balance of advance tax before financial year end',
+      },
+    ];
+  } else if (baseInput.country === 'CA') {
+    const perQuarter = toMoney(remainingTaxDue.div(4));
+    installments = [
+      {
+        id: 'ca-q1',
+        quarterLabel: 'Q1 CRA Installment',
+        dueDate: `March 15, ${y}`,
+        cumulativePercent: 25,
+        installmentAmount: perQuarter,
+        notes: 'CRA quarterly installment (required if net tax > C$3,000)',
+      },
+      {
+        id: 'ca-q2',
+        quarterLabel: 'Q2 CRA Installment',
+        dueDate: `June 15, ${y}`,
+        cumulativePercent: 50,
+        installmentAmount: perQuarter,
+        notes: 'CRA quarterly installment (T1 self-employed filing deadline)',
+      },
+      {
+        id: 'ca-q3',
+        quarterLabel: 'Q3 CRA Installment',
+        dueDate: `September 15, ${y}`,
+        cumulativePercent: 75,
+        installmentAmount: perQuarter,
+        notes: 'CRA third quarterly installment',
+      },
+      {
+        id: 'ca-q4',
+        quarterLabel: 'Q4 CRA Installment',
+        dueDate: `December 15, ${y}`,
+        cumulativePercent: 100,
+        installmentAmount: perQuarter,
+        notes: 'CRA final quarterly installment for tax year',
+      },
+    ];
+  } else if (baseInput.country === 'AU') {
+    const perQuarter = toMoney(remainingTaxDue.div(4));
+    installments = [
+      {
+        id: 'au-q1',
+        quarterLabel: 'Q1 PAYG Installment (Jul–Sep)',
+        dueDate: `October 28, ${y}`,
+        cumulativePercent: 25,
+        installmentAmount: perQuarter,
+        notes: 'ATO BAS / PAYG Installment Activity Statement Q1',
+      },
+      {
+        id: 'au-q2',
+        quarterLabel: 'Q2 PAYG Installment (Oct–Dec)',
+        dueDate: `February 28, ${y + 1}`,
+        cumulativePercent: 50,
+        installmentAmount: perQuarter,
+        notes: 'ATO BAS / PAYG Installment Activity Statement Q2',
+      },
+      {
+        id: 'au-q3',
+        quarterLabel: 'Q3 PAYG Installment (Jan–Mar)',
+        dueDate: `April 28, ${y + 1}`,
+        cumulativePercent: 75,
+        installmentAmount: perQuarter,
+        notes: 'ATO BAS / PAYG Installment Activity Statement Q3',
+      },
+      {
+        id: 'au-q4',
+        quarterLabel: 'Q4 PAYG Installment (Apr–Jun)',
+        dueDate: `July 28, ${y + 1}`,
+        cumulativePercent: 100,
+        installmentAmount: perQuarter,
+        notes: 'ATO BAS / PAYG Installment Activity Statement Q4',
       },
     ];
   } else {

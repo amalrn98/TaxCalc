@@ -28,7 +28,7 @@ test('Dirty Dozen security invariants are enforced by rule predicates', () => {
   assert.equal(blueprint.entities.TaxScenario.properties.name.maxLength, 60);
   assert.match(rulesContent, /data\.name\.size\(\) <= 60/);
   // 8: Country enum guard
-  assert.match(rulesContent, /country in \['US', 'IN', 'UK'\]/);
+  assert.match(rulesContent, /country in \['US', 'IN', 'UK', 'CA', 'AU'\]/);
   // 9: Path variable ID hardening
   assert.match(rulesContent, /isValidId\(scenarioId\)/);
   // 10-11: Server timestamp integrity & immutable ownership

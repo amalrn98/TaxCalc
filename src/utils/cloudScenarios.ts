@@ -28,14 +28,17 @@ function clampNum(v: number, max = 1_000_000_000): number {
 }
 
 function sanitizePayload(input: UnifiedTaxInput): UnifiedTaxInput {
+  const validCountries = ['US', 'IN', 'UK', 'CA', 'AU'] as const;
+  const country = validCountries.includes(input.country) ? input.country : 'IN';
   return {
-    country: input.country === 'IN' || input.country === 'UK' ? input.country : 'US',
+    country,
     taxYear: input.taxYear === 2025 ? 2025 : 2026,
     filingStatus: input.filingStatus,
     grossIncome: clampNum(input.grossIncome),
     preTaxRetirement: clampNum(input.preTaxRetirement),
     deductionType: input.deductionType === 'itemized' ? 'itemized' : 'standard',
     itemizedDeductions: clampNum(input.itemizedDeductions),
+    usStateCode: input.usStateCode ?? 'CA',
     stateTaxRate: clampNum(input.stateTaxRate, 20),
     taxCredits: clampNum(input.taxCredits),
     isSelfEmployed: Boolean(input.isSelfEmployed),
@@ -47,6 +50,12 @@ function sanitizePayload(input: UnifiedTaxInput): UnifiedTaxInput {
     ukRegion: input.ukRegion === 'scotland' ? 'scotland' : 'england_wales_ni',
     ukPension: clampNum(input.ukPension, 100_000_000),
     ukStudentLoan: input.ukStudentLoan,
+    caProvince: input.caProvince ?? 'ON',
+    caRrsp: clampNum(input.caRrsp ?? 0, 100_000_000),
+    caFhsa: clampNum(input.caFhsa ?? 0, 100_000_000),
+    auSuperSacrifice: clampNum(input.auSuperSacrifice ?? 0, 100_000_000),
+    auHasPrivateHospitalCover: Boolean(input.auHasPrivateHospitalCover),
+    auHasHelpDebt: Boolean(input.auHasHelpDebt),
   };
 }
 

@@ -13,9 +13,13 @@ const DEFAULT_FREE_TIER_MODEL = 'gemini-4-hydrogen';
 const PROMPT_VERSION_EXPLAIN = 'taxcalc-explain-v1.0';
 const PROMPT_VERSION_EXTRACT = 'taxcalc-extract-v1.0';
 
+const SAFE_GEMINI_MODEL_PATTERN = /^gemini-[a-z0-9.-]+$/i;
+
 function getConfiguredModel(): string {
   const configured = process.env.GEMINI_MODEL?.trim();
-  return configured && configured.length > 0 ? configured : DEFAULT_FREE_TIER_MODEL;
+  return configured && SAFE_GEMINI_MODEL_PATTERN.test(configured)
+    ? configured
+    : DEFAULT_FREE_TIER_MODEL;
 }
 
 function createGeminiClient(): GoogleGenAI {

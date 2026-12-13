@@ -65,7 +65,7 @@ async function startServer() {
   app.get('/api/v1/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
-      engineVersion: '2.0.0-decimal',
+      engineVersion: '2.1.0-decimal',
       aiProvider: aiAdapter.providerName,
       aiModel: aiAdapter.modelName,
       aiProviderConfigured: aiAdapter.isConfigured(),
@@ -129,12 +129,14 @@ async function startServer() {
 
     try {
       const { extracted, meta } = await aiAdapter.extractDocumentFields(parsed.data);
-      const currency =
-        parsed.data.jurisdiction === 'IN'
-          ? 'INR'
-          : parsed.data.jurisdiction === 'UK'
-            ? 'GBP'
-            : 'USD';
+      const currencyMap: Record<string, string> = {
+        IN: 'INR',
+        US: 'USD',
+        UK: 'GBP',
+        CA: 'CAD',
+        AU: 'AUD',
+      };
+      const currency = currencyMap[parsed.data.jurisdiction] ?? 'USD';
 
       res.json({
         provider: meta.provider,

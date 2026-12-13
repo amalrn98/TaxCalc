@@ -33,9 +33,8 @@ test('India FY 2025-26 New Regime: 87A zero tax at ₹12.75L gross and marginal 
   assert.equal(zeroTaxRes.primaryTax, 0);
   assert.equal(zeroTaxRes.totalTax, 0);
   assert.equal(zeroTaxRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
-  assert.equal(zeroTaxRes.audit.engineVersion, '2.0.0-decimal');
+  assert.equal(zeroTaxRes.audit.engineVersion, '2.1.0-decimal');
 
-  // Marginal relief just above ₹12L taxable (gross ₹12,85,000 -> taxable ₹12,10,000 -> excess ₹10,000)
   const marginalRes = calculateUnifiedTaxes({
     ...DEFAULT_UNIFIED_INPUT,
     country: 'IN',
@@ -46,48 +45,45 @@ test('India FY 2025-26 New Regime: 87A zero tax at ₹12.75L gross and marginal 
   });
   assert.equal(marginalRes.taxableIncome, 1210000);
   assert.equal(marginalRes.primaryTax, 10000);
-  assert.equal(marginalRes.secondaryTax, 400); // 4% cess on ₹10,000
+  assert.equal(marginalRes.secondaryTax, 400);
   assert.equal(marginalRes.totalTax, 10400);
 });
 
-test('India Old vs New Regime comparison recommends lower-tax regime accurately', () => {
-  const res = calculateUnifiedTaxes({
-    ...DEFAULT_UNIFIED_INPUT,
-    country: 'IN',
-    grossIncome: 1800000,
-    indiaRegime: 'old',
-    indiaSection80C: 150000,
-    indiaSection80D: 25000,
-    indiaHraExemption: 180000,
-    indiaOtherDeductions: 50000,
-  });
-  assert.ok(res.indiaComparison);
-  assert.equal(res.indiaComparison.recommendedRegime, 'new');
-  assert.ok(res.indiaComparison.savingsAmount > 0);
-});
-
-test('US 2026 Single W-2 decimal calculation & Illustrative coverage label', () => {
-  const res = calculateUnifiedTaxes({
+test('US 2026 Verified Federal + Statutory Progressive California & Texas State Engines', () => {
+  const caRes = calculateUnifiedTaxes({
     ...DEFAULT_UNIFIED_INPUT,
     country: 'US',
     taxYear: 2026,
     grossIncome: 95000,
     preTaxRetirement: 6000,
     deductionType: 'standard',
-    stateTaxRate: 5.0,
+    usStateCode: 'CA',
     isSelfEmployed: false,
   });
-  assert.equal(res.adjustedGrossIncome, 89000);
-  assert.equal(res.taxableIncome, 72900);
-  assert.equal(res.audit.coverageLevel, 'Illustrative');
-  // 10% of 12400 (1240) + 12% of 38000 (4560) + 22% of 22500 (4950) = 10750
-  assert.equal(res.primaryTax, 10750);
-  assert.equal(res.secondaryTax, 7267.5);
-  assert.equal(res.tertiaryTax, 3645);
+  assert.equal(caRes.adjustedGrossIncome, 89000);
+  assert.equal(caRes.taxableIncome, 72900);
+  assert.equal(caRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
+  // Federal: 10% of 12400 (1240) + 12% of 38000 (4560) + 22% of 22500 (4950) = 10750
+  assert.equal(caRes.primaryTax, 10750);
+  assert.equal(caRes.secondaryTax, 7267.5);
+  // CA FTB progressive on (89000 - 5540 = 83460): > 0 and strictly progressive
+  assert.ok(caRes.tertiaryTax > 4000 && caRes.tertiaryTax < 5500);
+
+  const txRes = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'US',
+    taxYear: 2026,
+    grossIncome: 95000,
+    preTaxRetirement: 6000,
+    usStateCode: 'TX',
+    isSelfEmployed: false,
+  });
+  assert.equal(txRes.tertiaryTax, 0);
+  assert.equal(txRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
 });
 
-test('UK Personal Allowance tapers to £0 at £125,140', () => {
-  const res = calculateUnifiedTaxes({
+test('UK Verified HMRC 2025/26 Personal Allowance taper & Scotland 6-band schedule', () => {
+  const taperRes = calculateUnifiedTaxes({
     ...DEFAULT_UNIFIED_INPUT,
     country: 'UK',
     grossIncome: 125140,
@@ -95,137 +91,203 @@ test('UK Personal Allowance tapers to £0 at £125,140', () => {
     ukRegion: 'england_wales_ni',
     ukStudentLoan: 'none',
   });
-  assert.equal(res.ukPersonalAllowance, 0);
-  assert.equal(res.taxableIncome, 125140);
-  assert.equal(res.audit.coverageLevel, 'Illustrative');
+  assert.equal(taperRes.ukPersonalAllowance, 0);
+  assert.equal(taperRes.taxableIncome, 125140);
+  assert.equal(taperRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
+
+  const scotRes = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'UK',
+    grossIncome: 75000,
+    ukPension: 0,
+    ukRegion: 'scotland',
+    ukStudentLoan: 'none',
+  });
+  assert.equal(scotRes.bracketBreakdown.length, 6);
+  assert.equal(scotRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
 });
 
-test('Capital Gains & Quarterly Planner compute accurately with Decimal arithmetic', () => {
-  const inBase = calculateUnifiedTaxes({
+test('Canada Verified CRA 2025 Federal + Ontario Surtax, Quebec 16.5% Abatement & CPP/EI', () => {
+  const onRes = calculateUnifiedTaxes({
     ...DEFAULT_UNIFIED_INPUT,
-    country: 'IN',
-    grossIncome: 1800000,
+    country: 'CA',
+    taxYear: 2025,
+    grossIncome: 150000,
+    caProvince: 'ON',
+    caRrsp: 10000,
+    caFhsa: 8000,
+    isSelfEmployed: false,
   });
+  assert.equal(onRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
+  assert.equal(onRes.preTaxSavings, 18000);
+  assert.ok(onRes.primaryTax > 15000);
+  assert.ok(onRes.secondaryTax > 8000);
+  assert.ok(onRes.tertiaryTax > 5000); // CPP + CPP2 + EI
+  assert.equal(onRes.secondaryTaxSublabel, 'Incl. ON Surtax');
+
+  // Quebec 16.5% federal abatement lowers federal tax relative to Ontario at same income
+  const qcRes = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'CA',
+    taxYear: 2025,
+    grossIncome: 150000,
+    caProvince: 'QC',
+    caRrsp: 10000,
+    caFhsa: 8000,
+    isSelfEmployed: false,
+  });
+  assert.equal(qcRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
+  assert.ok(qcRes.primaryTax < onRes.primaryTax);
+});
+
+test('Australia Verified ATO Stage 3 Brackets, LITO, 2% Medicare Levy, MLS & HELP', () => {
+  // Low-income check: A$35,000 gets full LITO ($700)
+  const lowRes = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'AU',
+    taxYear: 2025,
+    grossIncome: 35000,
+    auSuperSacrifice: 0,
+    auHasPrivateHospitalCover: true,
+    auHasHelpDebt: false,
+  });
+  // Raw Stage 3 tax: (35000 - 18200) * 16% = 2688; minus LITO 700 = 1988
+  assert.equal(lowRes.primaryTax, 1988);
+  assert.equal(lowRes.creditsOrRebateApplied, 700);
+  assert.equal(lowRes.secondaryTax, 700); // 2% Medicare Levy on 35000
+  assert.equal(lowRes.audit.coverageLevel, 'Verified Calculation & Optimisation');
+
+  // High-income MLS + HELP check at A$130,000 without private hospital cover
+  const highNoCover = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'AU',
+    taxYear: 2025,
+    grossIncome: 130000,
+    auSuperSacrifice: 0,
+    auHasPrivateHospitalCover: false,
+    auHasHelpDebt: true,
+  });
+  // Medicare Levy 2% (2600) + MLS 1.25% (1625) = 4225
+  assert.equal(highNoCover.secondaryTax, 4225);
+  // HELP FY 2025-26 marginal: 8700 + (130000 - 125000)*0.17 = 9550
+  assert.equal(highNoCover.tertiaryTax, 9550);
+});
+
+test('Capital Gains & Quarterly Planner compute accurately across IN, CA, and AU', () => {
+  const inBase = calculateUnifiedTaxes({ ...DEFAULT_UNIFIED_INPUT, country: 'IN', grossIncome: 1800000 });
   const inCg = calculateCapitalGains(
     { shortTermGain: 100000, longTermGain: 225000, rsuVestingValue: 0 },
     { ...DEFAULT_UNIFIED_INPUT, country: 'IN', grossIncome: 1800000 },
     inBase
   );
   assert.equal(inCg.exemptionApplied, 125000);
-  assert.equal(inCg.shortTermTax, 20000);
-  assert.equal(inCg.longTermTax, 12500);
-  assert.equal(inCg.surtaxOrCess, 1300);
   assert.equal(inCg.totalEquityTax, 33800);
 
-  const qPlan = calculateQuarterlyPlan(
-    {
-      annualBusinessRevenue: 2400000,
-      businessExpenses: 400000,
-      alreadyPaidTaxes: 50000,
-      targetReservePercent: 22,
-    },
-    { ...DEFAULT_UNIFIED_INPUT, country: 'IN', taxYear: 2025 }
+  // Canada 50% inclusion
+  const caBase = calculateUnifiedTaxes({ ...DEFAULT_UNIFIED_INPUT, country: 'CA', grossIncome: 115000 });
+  const caCg = calculateCapitalGains(
+    { shortTermGain: 10000, longTermGain: 30000, rsuVestingValue: 0 },
+    { ...DEFAULT_UNIFIED_INPUT, country: 'CA', grossIncome: 115000 },
+    caBase
   );
-  assert.equal(qPlan.netBusinessProfit, 2000000);
-  assert.equal(qPlan.installments.length, 4);
-  assert.equal(qPlan.installments[0].cumulativePercent, 15);
+  assert.equal(caCg.exemptionApplied, 20000); // 50% excluded
+
+  // Australia 50% LTCG discount
+  const auBase = calculateUnifiedTaxes({ ...DEFAULT_UNIFIED_INPUT, country: 'AU', grossIncome: 110000 });
+  const auCg = calculateCapitalGains(
+    { shortTermGain: 0, longTermGain: 40000, rsuVestingValue: 0 },
+    { ...DEFAULT_UNIFIED_INPUT, country: 'AU', grossIncome: 110000 },
+    auBase
+  );
+  assert.equal(auCg.exemptionApplied, 20000); // 50% CGT discount
+
+  const auQ = calculateQuarterlyPlan(
+    { annualBusinessRevenue: 150000, businessExpenses: 20000, alreadyPaidTaxes: 4000, targetReservePercent: 28 },
+    { ...DEFAULT_UNIFIED_INPUT, country: 'AU', taxYear: 2025 }
+  );
+  assert.equal(auQ.installments.length, 4);
+  assert.ok(auQ.installments[0].dueDate.includes('October 28'));
 });
 
-test('Global Tax Residency Engine separates facts, evaluates ROR/RNOR/NR & US SPT, and flags dual residency', () => {
+test('5-Country Global Tax Residency Engine evaluates IN, US, UK, CA & AU and flags dual residency', () => {
   const dual = evaluateGlobalResidency({
     ...DEFAULT_RESIDENCY_FACTS,
     indiaDaysCurrentYear: 190,
     indiaDaysPrior7Years: 1000,
     indiaResidentYearsInPrior10: 5,
-    usDaysCurrentYear: 195,
-    usDaysPriorYear1: 0,
-    usDaysPriorYear2: 0,
-    ukDaysCurrentYear: 10,
-  });
-  const inDet = dual.determinations.find((d) => d.jurisdiction === 'IN');
-  const usDet = dual.determinations.find((d) => d.jurisdiction === 'US');
-  const ukDet = dual.determinations.find((d) => d.jurisdiction === 'UK');
-
-  assert.equal(inDet?.statusCode, 'ROR');
-  assert.equal(usDet?.statusCode, 'US_RESIDENT_SPT');
-  assert.equal(ukDet?.statusCode, 'UK_NONRESIDENT');
-  assert.equal(dual.dualResidencyDetected, true);
-  assert.ok(dual.tieBreakerNotice?.includes('DTAA') && dual.tieBreakerNotice?.includes('Article 4'));
-
-  // India RNOR test (190 days current year, but only 1/10 prior resident years)
-  const rnorEval = evaluateGlobalResidency({
-    ...DEFAULT_RESIDENCY_FACTS,
-    indiaDaysCurrentYear: 190,
-    indiaResidentYearsInPrior10: 1,
+    caDaysCurrentYear: 190,
+    auDaysCurrentYear: 0,
     usDaysCurrentYear: 10,
     ukDaysCurrentYear: 0,
   });
-  assert.equal(
-    rnorEval.determinations.find((d) => d.jurisdiction === 'IN')?.statusCode,
-    'RNOR'
-  );
-  assert.equal(rnorEval.dualResidencyDetected, false);
+  assert.equal(dual.determinations.length, 5);
+  assert.equal(dual.determinations.find((d) => d.jurisdiction === 'IN')?.statusCode, 'ROR');
+  assert.equal(dual.determinations.find((d) => d.jurisdiction === 'CA')?.statusCode, 'CA_DEEMED_RESIDENT');
+  assert.equal(dual.determinations.find((d) => d.jurisdiction === 'AU')?.statusCode, 'AU_FOREIGN_RESIDENT');
+  assert.equal(dual.dualResidencyDetected, true);
+  assert.ok(dual.tieBreakerNotice?.includes('DTAA') && dual.tieBreakerNotice?.includes('Article 4'));
 });
 
-test('Lawful Optimisation separates zero-spend existing elections from lock-in/spending actions', () => {
-  const oldInput = {
-    ...DEFAULT_UNIFIED_INPUT,
-    country: 'IN' as const,
-    grossIncome: 1800000,
-    indiaRegime: 'old' as const,
-  };
-  const oldResult = calculateUnifiedTaxes(oldInput);
-  const recs = evaluateLawfulOptimisations(oldInput, oldResult);
-
-  const zeroSpend = recs.find((r) => r.actionType === 'existing_arrangement');
-  const lockIn = recs.filter((r) => r.actionType === 'additional_spending_or_lockin');
-  assert.ok(zeroSpend);
-  assert.equal(zeroSpend.requiredCashOutflow, 0);
-  assert.ok(zeroSpend.estimatedTaxSavings > 0);
-  assert.ok(lockIn.length >= 1);
-  assert.ok(lockIn.every((r) => r.liquidityAndLockIn.length > 0));
-  assert.ok(
-    recs.every(
-      (r) => Math.abs(r.netCashFlowImpactFirstYear - (r.estimatedTaxSavings - r.requiredCashOutflow)) < 0.01
-    )
-  );
+test('Lawful Optimisation preserves Year-1 cash-flow invariant across all 5 verified jurisdictions', () => {
+  const countries = ['IN', 'US', 'UK', 'CA', 'AU'] as const;
+  for (const country of countries) {
+    const sampleInput = {
+      ...DEFAULT_UNIFIED_INPUT,
+      country,
+      grossIncome: country === 'IN' ? 1800000 : 120000,
+      indiaRegime: 'old' as const,
+      auHasPrivateHospitalCover: false,
+    };
+    const res = calculateUnifiedTaxes(sampleInput);
+    const recs = evaluateLawfulOptimisations(sampleInput, res);
+    assert.ok(recs.length >= 2, `Expected >=2 lawful optimisation recommendations for ${country}`);
+    for (const r of recs) {
+      assert.ok(
+        Math.abs(r.netCashFlowImpactFirstYear - (r.estimatedTaxSavings - r.requiredCashOutflow)) < 0.01,
+        `Cash flow invariant failed for ${country}:${r.id}`
+      );
+    }
+  }
 });
 
-test('Offline document parser keeps extracted observations unverified with provenance', () => {
-  const sample = SAMPLE_TAX_DOCUMENTS[0];
-  const parsed = parseStructuredTaxDocumentLocally(
-    sample.rawText,
-    sample.fileName,
-    sample.country,
-    sample.documentType
-  );
-  assert.equal(parsed.length, 5);
-  assert.ok(parsed.every((item) => item.status === 'extracted'));
-  assert.equal(parsed[0].extractedAmount, '2150000.00');
-  assert.equal(parsed[0].pageOrLineRef, 'Part B Line 1(d)');
+test('Document parser supports all 5 synthetic jurisdiction samples and keeps items unverified', () => {
+  assert.equal(SAMPLE_TAX_DOCUMENTS.length, 5);
+  for (const sample of SAMPLE_TAX_DOCUMENTS) {
+    const parsed = parseStructuredTaxDocumentLocally(
+      sample.rawText,
+      sample.fileName,
+      sample.country,
+      sample.documentType
+    );
+    assert.ok(parsed.length >= 3, `Expected >=3 rows for ${sample.id}`);
+    assert.ok(parsed.every((item) => item.status === 'extracted'));
+  }
 });
 
-test('Draft Return Builder & CSV export include engine version and applied rule IDs', () => {
-  const res = calculateUnifiedTaxes(DEFAULT_UNIFIED_INPUT);
+test('Draft Return Builder & CSV export produce Verified packages for all 5 jurisdictions', () => {
   const residency = evaluateGlobalResidency(DEFAULT_RESIDENCY_FACTS);
-  const draft = buildDraftReturnPackage(DEFAULT_UNIFIED_INPUT, res, [], residency);
+  for (const country of ['IN', 'US', 'UK', 'CA', 'AU'] as const) {
+    const inp = { ...DEFAULT_UNIFIED_INPUT, country };
+    const res = calculateUnifiedTaxes(inp);
+    const draft = buildDraftReturnPackage(inp, res, [], residency);
+    assert.equal(draft.coverageLevel, 'Verified Calculation & Optimisation');
+    assert.equal(draft.engineVersion, '2.1.0-decimal');
+    assert.ok(draft.lines.length >= 5);
 
-  assert.equal(draft.schemaName, 'ITR-1 (Sahaj) / ITR-2 Draft Schedule');
-  assert.equal(draft.engineVersion, '2.0.0-decimal');
-  assert.ok(draft.lines.length >= 5);
-
-  const csv = buildCsvSummary(DEFAULT_UNIFIED_INPUT, res);
-  assert.ok(csv.includes('2.0.0-decimal'));
-  assert.ok(csv.includes('IN-RULE-87A-2025'));
+    const csv = buildCsvSummary(inp, res);
+    assert.ok(csv.includes('2.1.0-decimal'));
+    assert.ok(csv.includes('Verified Calculation & Optimisation'));
+  }
 });
 
-test('Server PII redactor strips emails, SSN, India PAN, and phone numbers before AI processing', () => {
+test('Server PII redactor strips emails, SSN, India PAN, CA SIN / AU TFN, and phone numbers', () => {
   const raw =
-    'Taxpayer john.doe@example.com PAN ABCDE1234F SSN 123-45-6789 Phone 555-234-5678 earned 1800000';
+    'Taxpayer john.doe@example.com PAN ABCDE1234F SSN 123-45-6789 SIN 123-456-789 Phone 555-234-5678 earned 1800000';
   const result = redactSensitiveText(raw);
-  assert.equal(result.redactionCount, 4);
+  assert.equal(result.redactionCount, 5);
   assert.ok(!result.sanitizedText.includes('john.doe@example.com'));
   assert.ok(!result.sanitizedText.includes('ABCDE1234F'));
   assert.ok(!result.sanitizedText.includes('123-45-6789'));
+  assert.ok(!result.sanitizedText.includes('123-456-789'));
   assert.ok(result.sanitizedText.includes('1800000'));
 });

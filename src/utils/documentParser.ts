@@ -1,4 +1,4 @@
-import type { CountryCode } from './taxTypes';
+import type { CountryCode, CurrencyCode } from './taxTypes';
 import type { DocumentExtractionItem, FinancialFactCategory } from '../domain/models';
 import { decNonNegative, toMoneyString } from './decimalMath';
 
@@ -53,6 +53,32 @@ export const SAMPLE_TAX_DOCUMENTS: SampleTaxDocument[] = [
       'Tax deducted,PAYE Income Tax Deducted,withholding,20120,GBP',
     ].join('\n'),
   },
+  {
+    id: 'sample-ca-t4',
+    country: 'CA',
+    fileName: 'CRA_T4_2025_Synthetic.csv',
+    documentType: 't4',
+    label: 'Canada CRA T4 Slip (Synthetic 2025)',
+    rawText: [
+      'Line,Field,Category,Amount,Currency',
+      'Box 14,Employment Income,employment_income,124000,CAD',
+      'RRSP Receipt,RRSP Contribution Deduction,deduction,14000,CAD',
+      'Box 22,Income Tax Deducted at Source,withholding,27850,CAD',
+    ].join('\n'),
+  },
+  {
+    id: 'sample-au-income',
+    country: 'AU',
+    fileName: 'ATO_IncomeStatement_FY2025-26_Synthetic.csv',
+    documentType: 'ato_income_statement',
+    label: 'Australia ATO Income Statement (Synthetic FY 2025-26)',
+    rawText: [
+      'Line,Field,Category,Amount,Currency',
+      'Gross Payments,Salary and Wages Gross,employment_income,128000,AUD',
+      'RESC,Concessional Super Salary Sacrifice,deduction,8000,AUD',
+      'PAYG Withholding,Total PAYG Tax Withheld,withholding,28940,AUD',
+    ].join('\n'),
+  },
 ];
 
 const VALID_CATEGORIES = new Set<FinancialFactCategory>([
@@ -72,7 +98,12 @@ function inferCategory(label: string, explicit?: string): FinancialFactCategory 
     return explicit as FinancialFactCategory;
   }
   const lower = label.toLowerCase();
-  if (lower.includes('tds') || lower.includes('withheld') || lower.includes('tax deducted')) {
+  if (
+    lower.includes('tds') ||
+    lower.includes('withheld') ||
+    lower.includes('withholding') ||
+    lower.includes('tax deducted')
+  ) {
     return 'withholding';
   }
   if (
@@ -81,6 +112,9 @@ function inferCategory(label: string, explicit?: string): FinancialFactCategory 
     lower.includes('hra') ||
     lower.includes('401') ||
     lower.includes('pension') ||
+    lower.includes('rrsp') ||
+    lower.includes('fhsa') ||
+    lower.includes('super') ||
     lower.includes('deduction')
   ) {
     return 'deduction';
@@ -94,16 +128,14 @@ function inferCategory(label: string, explicit?: string): FinancialFactCategory 
   return 'employment_income';
 }
 
-function currencyForCountry(country: CountryCode): 'USD' | 'INR' | 'GBP' {
+function currencyForCountry(country: CountryCode): CurrencyCode {
   if (country === 'IN') return 'INR';
   if (country === 'UK') return 'GBP';
+  if (country === 'CA') return 'CAD';
+  if (country === 'AU') return 'AUD';
   return 'USD';
 }
 
-/**
- * Deterministic local CSV / structured text parser (works 100% offline with zero LLM dependency).
- * Every extracted item starts as status='extracted' and requires explicit user verification.
- */
 export function parseStructuredTaxDocumentLocally(
   rawText: string,
   fileName: string,
@@ -121,7 +153,6 @@ export function parseStructuredTaxDocumentLocally(
   const items: DocumentExtractionItem[] = [];
 
   lines.forEach((line, idx) => {
-    // Skip header row
     if (idx === 0 && /line|field|category|amount/i.test(line)) return;
 
     const parts = line.split(',').map((p) => p.trim().replace(/^"|"$/g, ''));
@@ -130,8 +161,12 @@ export function parseStructuredTaxDocumentLocally(
       const numericClean = amountRaw.replace(/[^0-9.-]/g, '');
       if (!numericClean || Number.isNaN(Number(numericClean))) return;
       const decAmt = decNonNegative(numericClean);
-      const currency =
-        currRaw === 'INR' || currRaw === 'USD' || currRaw === 'GBP'
+      const currency: CurrencyCode =
+        currRaw === 'INR' ||
+        currRaw === 'USD' ||
+        currRaw === 'GBP' ||
+        currRaw === 'CAD' ||
+        currRaw === 'AUD'
           ? currRaw
           : defaultCurrency;
 
@@ -152,8 +187,7 @@ export function parseStructuredTaxDocumentLocally(
       return;
     }
 
-    // Fallback key: value line parser (e.g., "Gross Salary: 1850000")
-    const kv = line.match(/^([^:=]+)[:=]\s*[₹$£]?\s*([0-9,]+(?:\.[0-9]+)?)/);
+    const kv = line.match(/^([^:=]+)[:=]\s*(?:C\$|A\$|[₹$£])?\s*([0-9,]+(?:\.[0-9]+)?)/);
     if (kv) {
       const fieldLabel = kv[1].trim();
       const amountClean = kv[2].replaceAll(',', '');

@@ -1,6 +1,6 @@
-import type { CountryCode, TaxYear } from '../utils/taxTypes';
+import type { CountryCode, CurrencyCode, TaxYear } from '../utils/taxTypes';
 
-export const CALCULATION_ENGINE_VERSION = '2.0.0-decimal';
+export const CALCULATION_ENGINE_VERSION = '2.1.0-decimal';
 
 export type CoverageLevel =
   | 'Verified Calculation & Optimisation'
@@ -67,7 +67,7 @@ export interface FinancialFact {
   category: FinancialFactCategory;
   label: string;
   amount: string; // Decimal string for exactness
-  currency: 'USD' | 'INR' | 'GBP';
+  currency: CurrencyCode;
   taxPeriod: string;
   provenance: FactProvenance;
   sourceReference: string;
@@ -100,11 +100,17 @@ export interface ResidencyInputFacts {
   usDaysCurrentYear: number;
   usDaysPriorYear1: number;
   usDaysPriorYear2: number;
-  // UK HMRC Statutory Residence Test (simplified automatic tests)
+  // UK HMRC Statutory Residence Test facts
   ukDaysCurrentYear: number;
   ukOnlyHomeInUk: boolean;
   ukWorksFullTimeInUk: boolean;
-  ukTiesCount: number; // 0-5 ties (family, accommodation, work, 90-day, country)
+  ukTiesCount: number; // 0-5 ties
+  // Canada CRA Section 250(1) facts
+  caDaysCurrentYear: number;
+  caHasResidentialTies: boolean;
+  // Australia ATO ITAA 1936 s.6(1) facts
+  auDaysCurrentYear: number;
+  auDomicileInAustralia: boolean;
 }
 
 export interface JurisdictionResidencyResult {
@@ -173,12 +179,20 @@ export interface LawfulOptimisationRecommendation {
 export interface DocumentExtractionItem {
   id: string;
   documentName: string;
-  documentType: 'payslip' | 'form16' | 'w2' | 'p60' | 'broker_statement' | 'csv_import';
+  documentType:
+    | 'payslip'
+    | 'form16'
+    | 'w2'
+    | 'p60'
+    | 't4'
+    | 'ato_income_statement'
+    | 'broker_statement'
+    | 'csv_import';
   pageOrLineRef: string;
   category: FinancialFactCategory;
   fieldLabel: string;
   extractedAmount: string; // Decimal string
-  currency: 'USD' | 'INR' | 'GBP';
+  currency: CurrencyCode;
   confidence: number;
   status: 'extracted' | 'verified' | 'rejected';
   inconsistencyFlag?: string;

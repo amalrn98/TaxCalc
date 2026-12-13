@@ -7,6 +7,14 @@ export function formatMoney(
 ): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   const meta = COUNTRY_META[country];
+  if (country === 'CA' || country === 'AU') {
+    const sign = safe < 0 ? '-' : '';
+    const formatted = new Intl.NumberFormat(meta.locale, {
+      minimumFractionDigits: showCents ? 2 : 0,
+      maximumFractionDigits: showCents ? 2 : 0,
+    }).format(Math.abs(safe));
+    return `${sign}${meta.symbol}${formatted}`;
+  }
   return new Intl.NumberFormat(meta.locale, {
     style: 'currency',
     currency: meta.currency,

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth, googleProvider } from './firebase';
+import { LandingPage } from './components/LandingPage';
 import { Header, type ActiveTab } from './components/Header';
 import { CountrySelectorBar } from './components/CountrySelectorBar';
 import { TaxInputPanel } from './components/TaxInputPanel';
@@ -62,6 +63,12 @@ function defaultCapitalGainsForCountry(country: CountryCode): CapitalGainsInput 
   if (country === 'UK') {
     return { shortTermGain: 5000, longTermGain: 18000, rsuVestingValue: 15000 };
   }
+  if (country === 'CA') {
+    return { shortTermGain: 10000, longTermGain: 40000, rsuVestingValue: 25000 };
+  }
+  if (country === 'AU') {
+    return { shortTermGain: 8000, longTermGain: 32000, rsuVestingValue: 20000 };
+  }
   return { shortTermGain: 8000, longTermGain: 35000, rsuVestingValue: 25000 };
 }
 
@@ -79,6 +86,22 @@ function defaultQuarterlyForCountry(country: CountryCode): QuarterlyPlanInput {
       annualBusinessRevenue: 95000,
       businessExpenses: 15000,
       alreadyPaidTaxes: 2000,
+      targetReservePercent: 28,
+    };
+  }
+  if (country === 'CA') {
+    return {
+      annualBusinessRevenue: 155000,
+      businessExpenses: 25000,
+      alreadyPaidTaxes: 4000,
+      targetReservePercent: 30,
+    };
+  }
+  if (country === 'AU') {
+    return {
+      annualBusinessRevenue: 150000,
+      businessExpenses: 20000,
+      alreadyPaidTaxes: 4500,
       targetReservePercent: 28,
     };
   }
@@ -125,7 +148,14 @@ function createInitialProfile(): TaxpayerProfile {
   };
 }
 
+function shouldAutostartWorkspace(): boolean {
+  if (typeof window === 'undefined') return false;
+  const params = new URLSearchParams(window.location.search);
+  return params.get('autostart') === '1';
+}
+
 export function App() {
+  const [showLanding, setShowLanding] = useState<boolean>(() => !shouldAutostartWorkspace());
   const [activeTab, setActiveTab] = useState<ActiveTab>('calculator');
   const [calcSubTab, setCalcSubTab] = useState<CalcSubTab>('income');
   const [input, setInput] = useState<UnifiedTaxInput>(DEFAULT_UNIFIED_INPUT);
@@ -154,7 +184,7 @@ export function App() {
       eventType: 'CALCULATION_EXECUTED',
       jurisdiction: DEFAULT_UNIFIED_INPUT.country,
       summary:
-        'Initialized deterministic Decimal.js tax engine (India FY 2025-26 Verified schedule).',
+        'Initialized deterministic Decimal.js tax engine (5 Verified jurisdictions: IN, US, UK, CA, AU).',
     },
   ]);
 
@@ -250,6 +280,18 @@ export function App() {
     );
   };
 
+  const handleEnterWorkspace = (selectedCountry?: CountryCode) => {
+    if (selectedCountry && selectedCountry !== input.country) {
+      handleChangeCountry(selectedCountry);
+    }
+    setActiveTab('calculator');
+    setCalcSubTab('income');
+    setShowLanding(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+  };
+
   const handleReset = () => {
     setInput(createCountryPresetInput(input.country, DEFAULT_UNIFIED_INPUT));
     setActivePeriod('annual');
@@ -317,7 +359,6 @@ export function App() {
     };
     setProfile((prev) => ({ ...prev, facts: [verifiedFact, ...prev.facts] }));
 
-    // Deterministically apply verified document values to active calculator input
     const numericVal = Number(item.extractedAmount);
     if (Number.isFinite(numericVal) && numericVal > 0) {
       const lower = item.fieldLabel.toLowerCase();
@@ -331,6 +372,9 @@ export function App() {
           if (lower.includes('hra')) return { ...prev, indiaHraExemption: numericVal };
           if (lower.includes('401')) return { ...prev, preTaxRetirement: numericVal };
           if (lower.includes('pension')) return { ...prev, ukPension: numericVal };
+          if (lower.includes('rrsp')) return { ...prev, caRrsp: numericVal };
+          if (lower.includes('fhsa')) return { ...prev, caFhsa: numericVal };
+          if (lower.includes('super')) return { ...prev, auSuperSacrifice: numericVal };
         }
         return prev;
       });
@@ -464,249 +508,277 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen flex-col bg-[#F8FAFC] text-slate-900">
-        <Header
-          activeTab={activeTab}
-          onSelectTab={setActiveTab}
-          scenarioCount={activeScenarios.length}
-          onOpenSaveModal={() => setIsSaveModalOpen(true)}
-        />
+      <AnimatePresence mode="wait">
+        {showLanding ? (
+          <motion.div
+            key="landing-shell"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <LandingPage onEnterWorkspace={handleEnterWorkspace} />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="workspace-shell"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="flex min-h-screen flex-col bg-[#F9F9F7] text-[#0B1215]"
+          >
+            <Header
+              activeTab={activeTab}
+              onSelectTab={setActiveTab}
+              scenarioCount={activeScenarios.length}
+              onOpenSaveModal={() => setIsSaveModalOpen(true)}
+              onReturnToLanding={() => {
+                setShowLanding(true);
+                if (typeof window !== 'undefined') {
+                  window.scrollTo({ top: 0, behavior: 'instant' });
+                }
+              }}
+            />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
-          <AnimatePresence mode="wait">
-            {activeTab === 'calculator' && (
-              <motion.div
-                key="tab-calculator"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="space-y-6"
-              >
-                {/* Calculator Sub-Navigation Strip */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-                  <div
-                    role="tablist"
-                    aria-label="Calculator Modules"
-                    className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-slate-200/75 p-1"
+            <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-7 sm:px-6 lg:px-8">
+              <AnimatePresence mode="wait">
+                {activeTab === 'calculator' && (
+                  <motion.div
+                    key="tab-calculator"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-6"
                   >
-                    {calcSubTabs.map((sub) => {
-                      const active = calcSubTab === sub.id;
-                      return (
-                        <button
-                          key={sub.id}
-                          role="tab"
-                          type="button"
-                          aria-selected={active}
-                          onClick={() => setCalcSubTab(sub.id)}
-                          className={`relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:px-3 sm:text-sm ${
-                            active ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
-                          }`}
-                        >
-                          {active && (
-                            <motion.span
-                              layoutId="calcSubTabBg"
-                              transition={{ type: 'spring', stiffness: 500, damping: 36 }}
-                              aria-hidden="true"
-                              className="absolute inset-0 rounded-md bg-white shadow-xs"
+                    {/* Calculator Sub-Navigation Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5DF] pb-4">
+                      <div
+                        role="tablist"
+                        aria-label="Calculator Modules"
+                        className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-slate-200/75 p-1"
+                      >
+                        {calcSubTabs.map((sub) => {
+                          const active = calcSubTab === sub.id;
+                          return (
+                            <button
+                              key={sub.id}
+                              role="tab"
+                              type="button"
+                              aria-selected={active}
+                              onClick={() => setCalcSubTab(sub.id)}
+                              className={`relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:px-3 sm:text-sm ${
+                                active ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              {active && (
+                                <motion.span
+                                  layoutId="calcSubTabBg"
+                                  transition={{ type: 'spring', stiffness: 500, damping: 36 }}
+                                  aria-hidden="true"
+                                  className="absolute inset-0 rounded-md bg-white shadow-xs"
+                                />
+                              )}
+                              <span className="relative z-10 sm:hidden">{sub.mobileLabel}</span>
+                              <span className="relative z-10 hidden sm:inline">{sub.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <CountrySelectorBar
+                        country={input.country}
+                        onChangeCountry={handleChangeCountry}
+                      />
+                    </div>
+
+                    {calcSubTab === 'income' && (
+                      <div className="space-y-6">
+                        <div>
+                          <h1 className="font-editorial text-3xl font-medium tracking-tight text-[#0B1215] sm:text-4xl [text-wrap:balance]">
+                            Deterministic Global Income Tax Calculator
+                          </h1>
+                          <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
+                            Decimal-exact progressive brackets, deductions, and paycheck schedules
+                            across five verified tax jurisdictions with full statutory citations.
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+                          <div className="lg:col-span-4">
+                            <TaxInputPanel
+                              input={input}
+                              onChange={setInput}
+                              onReset={handleReset}
                             />
-                          )}
-                          <span className="relative z-10 sm:hidden">{sub.mobileLabel}</span>
-                          <span className="relative z-10 hidden sm:inline">{sub.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          </div>
 
-                  <CountrySelectorBar
-                    country={input.country}
-                    onChangeCountry={handleChangeCountry}
-                  />
-                </div>
-
-                {calcSubTab === 'income' && (
-                  <div className="space-y-6">
-                    <div>
-                      <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl [text-wrap:balance]">
-                        Deterministic Global Income Tax Calculator
-                      </h1>
-                      <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
-                        Decimal-exact progressive brackets, deductions, and paycheck schedules with
-                        official statutory citations and reproducible calculation traces.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-                      <div className="lg:col-span-4">
-                        <TaxInputPanel
-                          input={input}
-                          onChange={setInput}
-                          onReset={handleReset}
-                        />
+                          <div className="space-y-6 lg:col-span-8">
+                            <ResultsSummary
+                              input={input}
+                              result={result}
+                              activePeriod={activePeriod}
+                              onSelectPeriod={setActivePeriod}
+                              onSelectIndiaRegime={handleSelectIndiaRegime}
+                              onDownloadCsv={handleDownloadCsv}
+                            />
+                            <BracketBreakdownTable result={result} />
+                            <PayPeriodTable result={result} activePeriod={activePeriod} />
+                          </div>
+                        </div>
                       </div>
+                    )}
 
-                      <div className="space-y-6 lg:col-span-8">
-                        <ResultsSummary
-                          input={input}
-                          result={result}
-                          activePeriod={activePeriod}
-                          onSelectPeriod={setActivePeriod}
-                          onSelectIndiaRegime={handleSelectIndiaRegime}
-                          onDownloadCsv={handleDownloadCsv}
-                        />
-                        <BracketBreakdownTable result={result} />
-                        <PayPeriodTable result={result} activePeriod={activePeriod} />
-                      </div>
-                    </div>
-                  </div>
+                    {calcSubTab === 'equity' && (
+                      <CapitalGainsView
+                        country={input.country}
+                        onChangeCountry={handleChangeCountry}
+                        cgInput={cgInput}
+                        onChangeCgInput={setCgInput}
+                        cgResult={cgResult}
+                        ordinaryResult={result}
+                      />
+                    )}
+
+                    {calcSubTab === 'quarterly' && (
+                      <QuarterlyPlannerView
+                        country={input.country}
+                        onChangeCountry={handleChangeCountry}
+                        qInput={qInput}
+                        onChangeQInput={setQInput}
+                        qResult={qResult}
+                      />
+                    )}
+                  </motion.div>
                 )}
 
-                {calcSubTab === 'equity' && (
-                  <CapitalGainsView
-                    country={input.country}
-                    onChangeCountry={handleChangeCountry}
-                    cgInput={cgInput}
-                    onChangeCgInput={setCgInput}
-                    cgResult={cgResult}
-                    ordinaryResult={result}
-                  />
+                {activeTab === 'residency' && (
+                  <motion.div
+                    key="tab-residency"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <ResidencyProfileView
+                      profile={profile}
+                      onUpdateProfile={setProfile}
+                      onVerifyFact={handleVerifyFact}
+                      onAddFact={handleAddFact}
+                      residencyFacts={residencyFacts}
+                      onChangeResidencyFacts={(next) => {
+                        setResidencyFacts(next);
+                      }}
+                      residencyResult={residencyResult}
+                    />
+                  </motion.div>
                 )}
 
-                {calcSubTab === 'quarterly' && (
-                  <QuarterlyPlannerView
-                    country={input.country}
-                    onChangeCountry={handleChangeCountry}
-                    qInput={qInput}
-                    onChangeQInput={setQInput}
-                    qResult={qResult}
-                  />
+                {activeTab === 'optimise' && (
+                  <motion.div
+                    key="tab-optimise"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <OptimiseAiView
+                      input={input}
+                      result={result}
+                      recommendations={optimisations}
+                      aiConsent={aiConsent}
+                      onToggleAiConsent={handleToggleAiConsent}
+                      onChangeCountry={handleChangeCountry}
+                      onApplyIndiaRegime={handleSelectIndiaRegime}
+                      onApplyUsDeduction={(type) =>
+                        setInput((prev) => ({ ...prev, deductionType: type }))
+                      }
+                      onRecordAuditEvent={(summary) =>
+                        appendAudit('AI_EXPLANATION_REQUESTED', summary)
+                      }
+                    />
+                  </motion.div>
                 )}
-              </motion.div>
-            )}
 
-            {activeTab === 'residency' && (
-              <motion.div
-                key="tab-residency"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <ResidencyProfileView
-                  profile={profile}
-                  onUpdateProfile={setProfile}
-                  onVerifyFact={handleVerifyFact}
-                  onAddFact={handleAddFact}
-                  residencyFacts={residencyFacts}
-                  onChangeResidencyFacts={(next) => {
-                    setResidencyFacts(next);
-                  }}
-                  residencyResult={residencyResult}
-                />
-              </motion.div>
-            )}
+                {activeTab === 'documents' && (
+                  <motion.div
+                    key="tab-documents"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <DocumentsReturnView
+                      country={input.country}
+                      onChangeCountry={handleChangeCountry}
+                      aiConsent={aiConsent}
+                      extractedItems={extractedItems}
+                      onSetExtractedItems={(items) => {
+                        setExtractedItems(items);
+                        appendAudit(
+                          'DOCUMENT_EXTRACTED',
+                          `Extracted ${items.length} unverified observation(s) awaiting user review.`
+                        );
+                      }}
+                      onVerifyExtractedItem={handleVerifyExtractedItem}
+                      onRejectExtractedItem={handleRejectExtractedItem}
+                      draftReturn={draftReturn}
+                      onExportDraftReturn={handleExportDraftReturn}
+                      auditEvents={auditEvents}
+                    />
+                  </motion.div>
+                )}
 
-            {activeTab === 'optimise' && (
-              <motion.div
-                key="tab-optimise"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <OptimiseAiView
-                  input={input}
-                  result={result}
-                  recommendations={optimisations}
-                  aiConsent={aiConsent}
-                  onToggleAiConsent={handleToggleAiConsent}
-                  onChangeCountry={handleChangeCountry}
-                  onApplyIndiaRegime={handleSelectIndiaRegime}
-                  onApplyUsDeduction={(type) =>
-                    setInput((prev) => ({ ...prev, deductionType: type }))
-                  }
-                  onRecordAuditEvent={(summary) =>
-                    appendAudit('AI_EXPLANATION_REQUESTED', summary)
-                  }
-                />
-              </motion.div>
-            )}
+                {activeTab === 'scenarios' && (
+                  <motion.div
+                    key="tab-scenarios"
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <ScenariosView
+                      scenarios={activeScenarios}
+                      user={user}
+                      authReady={authReady}
+                      syncError={syncError}
+                      onSignIn={handleSignIn}
+                      onSignOut={handleSignOut}
+                      onLoadScenario={handleLoadScenario}
+                      onDeleteScenario={handleDeleteScenario}
+                      onOpenSaveModal={() => setIsSaveModalOpen(true)}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </main>
 
-            {activeTab === 'documents' && (
-              <motion.div
-                key="tab-documents"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <DocumentsReturnView
-                  country={input.country}
-                  onChangeCountry={handleChangeCountry}
-                  aiConsent={aiConsent}
-                  extractedItems={extractedItems}
-                  onSetExtractedItems={(items) => {
-                    setExtractedItems(items);
-                    appendAudit(
-                      'DOCUMENT_EXTRACTED',
-                      `Extracted ${items.length} unverified observation(s) awaiting user review.`
-                    );
-                  }}
-                  onVerifyExtractedItem={handleVerifyExtractedItem}
-                  onRejectExtractedItem={handleRejectExtractedItem}
-                  draftReturn={draftReturn}
-                  onExportDraftReturn={handleExportDraftReturn}
-                  auditEvents={auditEvents}
-                />
-              </motion.div>
-            )}
+            <footer className="border-t border-[#E5E5DF] bg-white">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8">
+                <span>
+                  TaxCalc is open-source software, not a licensed CPA, Chartered Accountant, or
+                  regulated tax advisor.
+                </span>
+                <span>
+                  {countryMeta.name} · {countryMeta.yearLabels[input.taxYear]} ·{' '}
+                  {coverage.coverageLevel}
+                </span>
+              </div>
+            </footer>
 
-            {activeTab === 'scenarios' && (
-              <motion.div
-                key="tab-scenarios"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              >
-                <ScenariosView
-                  scenarios={activeScenarios}
-                  user={user}
-                  authReady={authReady}
-                  syncError={syncError}
-                  onSignIn={handleSignIn}
-                  onSignOut={handleSignOut}
-                  onLoadScenario={handleLoadScenario}
-                  onDeleteScenario={handleDeleteScenario}
-                  onOpenSaveModal={() => setIsSaveModalOpen(true)}
-                />
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </main>
-
-        <footer className="border-t border-slate-200 bg-white">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8">
-            <span>
-              TaxCalc is open-source software, not a licensed CPA, Chartered Accountant, or
-              regulated tax advisor.
-            </span>
-            <span>
-              {countryMeta.name} · {countryMeta.yearLabels[input.taxYear]} · {coverage.coverageLevel}
-            </span>
-          </div>
-        </footer>
-
-        <SaveScenarioModal
-          isOpen={isSaveModalOpen}
-          isCloudSignedIn={Boolean(user)}
-          isSaving={isSavingScenario}
-          input={input}
-          result={result}
-          onClose={() => setIsSaveModalOpen(false)}
-          onSave={handleSaveScenario}
-        />
-      </div>
+            <SaveScenarioModal
+              isOpen={isSaveModalOpen}
+              isCloudSignedIn={Boolean(user)}
+              isSaving={isSavingScenario}
+              input={input}
+              result={result}
+              onClose={() => setIsSaveModalOpen(false)}
+              onSave={handleSaveScenario}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </MotionConfig>
   );
 }

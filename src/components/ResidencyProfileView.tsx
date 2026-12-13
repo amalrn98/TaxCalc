@@ -410,10 +410,102 @@ export const ResidencyProfileView: React.FC<ResidencyProfileViewProps> = ({
               Works full-time in the UK
             </label>
           </div>
+
+          {/* Canada Inputs */}
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Canada · CRA ITA s.250(1) Facts
+            </h3>
+            <div>
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="ca-days-curr" className="font-medium text-slate-700">
+                  Days in Canada (Calendar Year)
+                </label>
+                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  {residencyFacts.caDaysCurrentYear}d
+                </span>
+              </div>
+              <input
+                id="ca-days-curr"
+                type="range"
+                min={0}
+                max={365}
+                value={residencyFacts.caDaysCurrentYear}
+                onChange={(e) =>
+                  onChangeResidencyFacts({
+                    ...residencyFacts,
+                    caDaysCurrentYear: Number(e.target.value),
+                  })
+                }
+                className="mt-1.5 w-full accent-teal-700"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 pt-1 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={residencyFacts.caHasResidentialTies}
+                onChange={(e) =>
+                  onChangeResidencyFacts({
+                    ...residencyFacts,
+                    caHasResidentialTies: e.target.checked,
+                  })
+                }
+                className="rounded border-slate-300 accent-teal-700"
+              />
+              Significant residential ties in Canada (home / spouse)
+            </label>
+          </div>
+
+          {/* Australia Inputs */}
+          <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Australia · ATO ITAA s.6(1) Facts
+            </h3>
+            <div>
+              <div className="flex items-center justify-between text-xs">
+                <label htmlFor="au-days-curr" className="font-medium text-slate-700">
+                  Days in Australia (Financial Year)
+                </label>
+                <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                  {residencyFacts.auDaysCurrentYear}d
+                </span>
+              </div>
+              <input
+                id="au-days-curr"
+                type="range"
+                min={0}
+                max={365}
+                value={residencyFacts.auDaysCurrentYear}
+                onChange={(e) =>
+                  onChangeResidencyFacts({
+                    ...residencyFacts,
+                    auDaysCurrentYear: Number(e.target.value),
+                  })
+                }
+                className="mt-1.5 w-full accent-teal-700"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 pt-1 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={residencyFacts.auDomicileInAustralia}
+                onChange={(e) =>
+                  onChangeResidencyFacts({
+                    ...residencyFacts,
+                    auDomicileInAustralia: e.target.checked,
+                  })
+                }
+                className="rounded border-slate-300 accent-teal-700"
+              />
+              Australian domicile (no permanent overseas abode)
+            </label>
+          </div>
         </div>
 
         {/* Determined Legal Residency Outputs (Strictly separated from facts above) */}
-        <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {residencyResult.determinations.map((det) => (
             <motion.article
               key={det.jurisdiction}

@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function isValidCountry(country) {
-      return country is string && country.size() == 2 && country in ['US', 'IN', 'UK'];
+      return country is string && country.size() == 2 && country in ['US', 'IN', 'UK', 'CA', 'AU'];
     }
 
     function isValidNumberRange(val, minVal, maxVal) {
@@ -66,6 +66,7 @@ service cloud.firestore {
           'preTaxRetirement',
           'deductionType',
           'itemizedDeductions',
+          'usStateCode',
           'stateTaxRate',
           'taxCredits',
           'isSelfEmployed',
@@ -77,6 +78,12 @@ service cloud.firestore {
           'ukRegion',
           'ukPension',
           'ukStudentLoan',
+          'caProvince',
+          'caRrsp',
+          'caFhsa',
+          'auSuperSacrifice',
+          'auHasPrivateHospitalCover',
+          'auHasHelpDebt',
           'shortTermGains',
           'longTermGains',
           'rsuIncome'
@@ -88,6 +95,7 @@ service cloud.firestore {
         && isValidNumberRange(payload.preTaxRetirement, 0, 1000000000)
         && payload.deductionType is string && payload.deductionType in ['standard', 'itemized']
         && isValidNumberRange(payload.itemizedDeductions, 0, 1000000000)
+        && (!('usStateCode' in payload) || (payload.usStateCode is string && payload.usStateCode in ['TX', 'FL', 'WA', 'CA', 'NY', 'MA', 'IL', 'PA', 'CO', 'CUSTOM']))
         && isValidNumberRange(payload.stateTaxRate, 0, 20)
         && isValidNumberRange(payload.taxCredits, 0, 1000000000)
         && payload.isSelfEmployed is bool
@@ -98,7 +106,13 @@ service cloud.firestore {
         && isValidNumberRange(payload.indiaOtherDeductions, 0, 100000000)
         && payload.ukRegion is string && payload.ukRegion in ['england_wales_ni', 'scotland']
         && isValidNumberRange(payload.ukPension, 0, 100000000)
-        && payload.ukStudentLoan is string && payload.ukStudentLoan in ['none', 'plan1', 'plan2', 'plan4', 'postgrad'];
+        && payload.ukStudentLoan is string && payload.ukStudentLoan in ['none', 'plan1', 'plan2', 'plan4', 'postgrad']
+        && (!('caProvince' in payload) || (payload.caProvince is string && payload.caProvince in ['ON', 'BC', 'AB', 'QC']))
+        && (!('caRrsp' in payload) || isValidNumberRange(payload.caRrsp, 0, 100000000))
+        && (!('caFhsa' in payload) || isValidNumberRange(payload.caFhsa, 0, 100000000))
+        && (!('auSuperSacrifice' in payload) || isValidNumberRange(payload.auSuperSacrifice, 0, 100000000))
+        && (!('auHasPrivateHospitalCover' in payload) || payload.auHasPrivateHospitalCover is bool)
+        && (!('auHasHelpDebt' in payload) || payload.auHasHelpDebt is bool);
     }
 
     function isValidTaxScenario(data) {

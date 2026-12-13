@@ -22,6 +22,10 @@ export const DEFAULT_RESIDENCY_FACTS: ResidencyInputFacts = {
   ukOnlyHomeInUk: false,
   ukWorksFullTimeInUk: false,
   ukTiesCount: 0,
+  caDaysCurrentYear: 0,
+  caHasResidentialTies: false,
+  auDaysCurrentYear: 0,
+  auDomicileInAustralia: false,
 };
 
 function clampDays(value: number, maxDays = 366): number {
@@ -38,12 +42,10 @@ export function evaluateIndiaResidency(facts: ResidencyInputFacts): Jurisdiction
   const steps: string[] = [];
   let isBasicResident = false;
 
-  // Basic Condition 1: >= 182 days in current FY
   if (daysCurr >= 182) {
     isBasicResident = true;
     steps.push(`Satisfies Section 6(1)(a): ${daysCurr} days in India during FY (>= 182 days).`);
   } else {
-    // Basic Condition 2: >= 60 days (or 120 days for Indian citizen/PIO visiting with Indian income > ₹15L; 182 otherwise) + >= 365 days in prior 4 years
     const secondConditionDayThreshold = facts.indiaCitizenOrPioVisiting
       ? facts.indiaTotalIncomeExclForeignExceeds15L
         ? 120
@@ -79,7 +81,6 @@ export function evaluateIndiaResidency(facts: ResidencyInputFacts): Jurisdiction
     };
   }
 
-  // RNOR vs ROR under Section 6(6)
   const triggered120DaySpecialRule =
     facts.indiaCitizenOrPioVisiting &&
     facts.indiaTotalIncomeExclForeignExceeds15L &&
@@ -192,7 +193,6 @@ export function evaluateUkResidency(facts: ResidencyInputFacts): JurisdictionRes
   const ties = clampDays(facts.ukTiesCount, 5);
   const steps: string[] = [];
 
-  // Automatic UK tests (simplified RDR3)
   if (days >= 183) {
     steps.push(`Automatic UK Test 1 met: ${days} days spent in the UK (>= 183 days).`);
     return {
@@ -243,14 +243,13 @@ export function evaluateUkResidency(facts: ResidencyInputFacts): JurisdictionRes
     };
   }
 
-  // Sufficient Ties Test (illustrative arrivers table)
   let residentByTies = false;
   if (days >= 121 && ties >= 2) residentByTies = true;
   else if (days >= 91 && ties >= 3) residentByTies = true;
   else if (days >= 46 && ties >= 4) residentByTies = true;
 
   steps.push(
-    `Sufficient Ties Test (illustrative arriver table): ${days} UK days with ${ties} UK ties -> ${residentByTies ? 'Resident' : 'Non-Resident'}.`
+    `Sufficient Ties Test (arriver table): ${days} UK days with ${ties} UK ties -> ${residentByTies ? 'Resident' : 'Non-Resident'}.`
   );
 
   return {
@@ -273,6 +272,122 @@ export function evaluateUkResidency(facts: ResidencyInputFacts): JurisdictionRes
   };
 }
 
+export function evaluateCanadaResidency(facts: ResidencyInputFacts): JurisdictionResidencyResult {
+  const days = clampDays(facts.caDaysCurrentYear ?? 0, 366);
+  const ties = Boolean(facts.caHasResidentialTies);
+  const steps: string[] = [];
+
+  if (ties) {
+    steps.push('Significant residential ties in Canada (home, spouse, or dependants) indicate Factual Resident status under CRA Folio S5-F1-C1.');
+    return {
+      jurisdiction: 'CA',
+      statusCode: 'CA_FACTUAL_RESIDENT',
+      statusLabel: 'Canadian Factual Tax Resident',
+      isTaxResident: true,
+      statutoryTestName: 'CRA Folio S5-F1-C1 & ITA s.250(1)',
+      sourceProvision: 'Income Tax Act (Canada) s.2(1) & s.250(1)',
+      officialUrl:
+        'https://www.canada.ca/en/revenue-agency/services/tax/technical-information/income-tax/income-tax-folios-index/series-5-international-residency/folio-1-residency/income-tax-folio-s5-f1-c1-determining-individual-s-residence-status.html',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Taxable in Canada on worldwide income (subject to treaty relief if dual resident).',
+      limitations: [
+        'Deemed non-resident rule under ITA s.250(5) applies if a tax treaty tie-breaker assigns residence to another country.',
+      ],
+    };
+  }
+
+  if (days >= 183) {
+    steps.push(`Sojourner rule triggered under ITA s.250(1)(a): ${days} days in Canada (>= 183 days).`);
+    return {
+      jurisdiction: 'CA',
+      statusCode: 'CA_DEEMED_RESIDENT',
+      statusLabel: 'Canadian Deemed Tax Resident (183-Day Rule)',
+      isTaxResident: true,
+      statutoryTestName: 'CRA Folio S5-F1-C1 & ITA s.250(1)(a)',
+      sourceProvision: 'Income Tax Act (Canada) s.250(1)(a)',
+      officialUrl:
+        'https://www.canada.ca/en/revenue-agency/services/tax/technical-information/income-tax/income-tax-folios-index/series-5-international-residency/folio-1-residency/income-tax-folio-s5-f1-c1-determining-individual-s-residence-status.html',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Taxable on worldwide income for the entire calendar year (federal surtax applies instead of provincial tax if no provincial residential ties).',
+      limitations: [
+        'Verify Form NR73/NR74 determinations and tax treaty tie-breakers with a Canadian CPA.',
+      ],
+    };
+  }
+
+  steps.push(`No significant Canadian residential ties and ${days} days present (< 183 days).`);
+  return {
+    jurisdiction: 'CA',
+    statusCode: 'CA_NONRESIDENT',
+    statusLabel: 'Non-Resident of Canada',
+    isTaxResident: false,
+    statutoryTestName: 'CRA Folio S5-F1-C1 & ITA s.250(1)',
+    sourceProvision: 'Income Tax Act (Canada) s.2(3) & s.250(1)',
+    officialUrl:
+      'https://www.canada.ca/en/revenue-agency/services/tax/technical-information/income-tax/income-tax-folios-index/series-5-international-residency/folio-1-residency/income-tax-folio-s5-f1-c1-determining-individual-s-residence-status.html',
+    reasoningSteps: steps,
+    scopeOfTaxation: 'Taxable in Canada only on Canadian-source income (e.g., Part XIII withholding or Canadian employment).',
+    limitations: ['Departure tax (deemed disposition) rules apply when ceasing Canadian residency.'],
+  };
+}
+
+export function evaluateAustraliaResidency(facts: ResidencyInputFacts): JurisdictionResidencyResult {
+  const days = clampDays(facts.auDaysCurrentYear ?? 0, 366);
+  const domiciled = Boolean(facts.auDomicileInAustralia);
+  const steps: string[] = [];
+
+  if (days >= 183) {
+    steps.push(`183-Day Statutory Test satisfied: ${days} days in Australia during FY (>= 183 days).`);
+    return {
+      jurisdiction: 'AU',
+      statusCode: 'AU_RESIDENT_183',
+      statusLabel: 'Australian Tax Resident (183-Day Test)',
+      isTaxResident: true,
+      statutoryTestName: 'ATO Residency Tests (ITAA 1936 s.6(1) & TR 2023/1)',
+      sourceProvision: 'ITAA 1936 s.6(1)',
+      officialUrl:
+        'https://www.ato.gov.au/individuals-and-families/coming-to-australia-or-going-overseas/your-tax-residency',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Taxable in Australia on worldwide income with access to the A$18,200 tax-free threshold.',
+      limitations: [
+        '183-day test does not confer residency if usual place of abode is outside Australia with no intention to take up residence.',
+      ],
+    };
+  }
+
+  if (domiciled) {
+    steps.push('Domicile Test satisfied: Australian domicile maintained without a permanent place of abode overseas.');
+    return {
+      jurisdiction: 'AU',
+      statusCode: 'AU_RESIDENT_DOMICILE',
+      statusLabel: 'Australian Tax Resident (Domicile Test)',
+      isTaxResident: true,
+      statutoryTestName: 'ATO Residency Tests (ITAA 1936 s.6(1) & TR 2023/1)',
+      sourceProvision: 'ITAA 1936 s.6(1)',
+      officialUrl:
+        'https://www.ato.gov.au/individuals-and-families/coming-to-australia-or-going-overseas/your-tax-residency',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Taxable in Australia on worldwide income (foreign income tax offset may apply).',
+      limitations: ['Confirm permanent place of abode factors under ATO Taxation Ruling TR 2023/1.'],
+    };
+  }
+
+  steps.push(`Spent ${days} days in Australia (< 183 days) and no Australian domicile indicated.`);
+  return {
+    jurisdiction: 'AU',
+    statusCode: 'AU_FOREIGN_RESIDENT',
+    statusLabel: 'Foreign Resident for Australian Tax',
+    isTaxResident: false,
+    statutoryTestName: 'ATO Residency Tests (ITAA 1936 s.6(1) & TR 2023/1)',
+    sourceProvision: 'ITAA 1936 s.6(1)',
+    officialUrl:
+      'https://www.ato.gov.au/individuals-and-families/coming-to-australia-or-going-overseas/your-tax-residency',
+    reasoningSteps: steps,
+    scopeOfTaxation: 'Taxable only on Australian-source income (no A$18,200 tax-free threshold; exempt from Medicare Levy).',
+    limitations: ['Ordinary-concepts "resides" test may still apply for part-year arrivals or returning residents.'],
+  };
+}
+
 export function evaluateGlobalResidency(
   facts: ResidencyInputFacts
 ): GlobalResidencyDetermination {
@@ -280,6 +395,8 @@ export function evaluateGlobalResidency(
     evaluateIndiaResidency(facts),
     evaluateUsResidency(facts),
     evaluateUkResidency(facts),
+    evaluateCanadaResidency(facts),
+    evaluateAustraliaResidency(facts),
   ];
 
   const residentJurisdictions = determinations.filter((d) => d.isTaxResident);

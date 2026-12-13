@@ -20,7 +20,7 @@
         "country": {
           "type": "string",
           "description": "Tax jurisdiction code.",
-          "enum": ["US", "IN", "UK"]
+          "enum": ["US", "IN", "UK", "CA", "AU"]
         },
         "taxYear": {
           "type": "number",

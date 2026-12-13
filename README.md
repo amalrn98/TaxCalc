@@ -1,18 +1,19 @@
 # TaxCalc
 
-TaxCalc is an open-source tax platform for individuals. It calculates tax with exact decimal math, checks tax residency rules, compares lawful tax options, prepares draft returns, and gives optional AI explanations.
+TaxCalc is an open-source global tax platform for individuals. It calculates tax with exact decimal math, checks tax residency rules across five countries, compares lawful tax options, prepares draft returns, and gives optional AI explanations.
 
 > **Important:** TaxCalc is software. It is not a licensed CPA, Chartered Accountant, or regulated tax advisor. Check important tax decisions with a qualified tax professional.
 
 ## What TaxCalc Does
 
-- **Deterministic Tax Engine:** Computes income tax, capital gains, equity vesting, and advance tax with 28-digit decimal arithmetic (`decimal.js`). No AI model calculates tax numbers.
-- **Honest Jurisdiction Coverage:** Links tax rules to official government sources and shows clear coverage labels and known limits.
+- **Editorial Front Door:** Opens with a luxury typography and animated minimalist overview featuring a live five-nation calculation specimen before entering the interactive workspace.
+- **Deterministic Tax Engine:** Computes income tax, state or provincial brackets, capital gains, equity vesting, and advance tax with 28-digit decimal arithmetic (`decimal.js`). No AI model calculates tax numbers.
+- **Honest Jurisdiction Coverage:** Links every tax rule to official government sources and states verified scopes and known limits clearly.
 - **Taxpayer Profile and Provenance:** Keeps user-entered facts, document extractions, verified facts, and calculated outputs separate.
-- **Global Tax Residency:** Evaluates physical-presence tests for India (Section 6), the United States (IRC §7701(b) SPT), and the United Kingdom (HMRC SRT). It warns when dual residency triggers treaty tie-breaker rules.
-- **Lawful Tax Optimisation:** Separates zero-spend options (such as regime switches) from options that need new cash or lock-in (such as pension or Section 80C deposits).
-- **Document Verification Gate:** Parses CSV or text statements offline, or extracts fields with Google Gemini after user consent. Extracted values stay unverified until the user approves them.
-- **Draft Return and Audit Trail:** Builds jurisdiction-specific draft return schedules (ITR-1/ITR-2, Form 1040, SA100) and logs key actions in an append-only timeline.
+- **Global Tax Residency:** Evaluates physical-presence tests for India (Section 6), the United States (IRC §7701(b) SPT), the United Kingdom (HMRC SRT), Canada (CRA ITA s.250(1)), and Australia (ATO ITAA s.6(1)). It warns when dual residency triggers treaty tie-breaker rules.
+- **Lawful Tax Optimisation:** Separates zero-spend options (such as regime switches or salary sacrifice) from options that need new cash or lock-in (such as 401(k), HSA, RRSP, FHSA, Superannuation, or Section 80C deposits).
+- **Document Verification Gate:** Parses CSV or text statements offline (including synthetic Form 16, W-2, P60, T4, and ATO Income Statements), or extracts fields with Google Gemini after user consent. Extracted values stay unverified until the user approves them.
+- **Draft Return and Audit Trail:** Builds jurisdiction-specific draft return schedules (ITR-1/ITR-2, Form 1040, SA100/SA302, CRA T1 General, ATO Individual Tax Return) and logs key actions in an append-only timeline.
 - **Privacy-First Gemini Integration:** Calls Google Gemini only from the backend server, redacts personal identifiers first, and stays off until the user enables it.
 - **Saved Scenarios:** Stores scenarios locally in the browser or syncs them to Firebase Firestore after Google sign-in.
 
@@ -21,9 +22,10 @@ TaxCalc is an open-source tax platform for individuals. It calculates tax with e
 | Jurisdiction | Tax Periods | Status | Primary Sources |
 |---|---|---|---|
 | India (INR) | FY 2025-26, FY 2026-27 | **Verified Calculation & Optimisation** | Income-tax Act, 1961 (Finance Act, 2025), Sections 115BAC(1A), 87A, 111A, 112A, 6 |
-| United States (USD) | 2025, 2026 | **Illustrative** | IRS Federal Brackets, SSA OASDI Wage Base, IRC §7701(b) |
-| United Kingdom (GBP) | 2025/26, 2026/27 | **Illustrative** | HMRC Income Tax Rates, National Insurance, RDR3 SRT |
-| Canada, Australia | Planned | **Not Implemented** | — |
+| United States (USD) | 2025, 2026 | **Verified Calculation & Optimisation** | IRS Rev. Proc. 2024-40 / 2025-32, CA FTB & NY DTF Progressive Brackets, MA Surtax, SSA OASDI, IRC §7701(b) |
+| United Kingdom (GBP) | 2025/26, 2026/27 | **Verified Calculation & Optimisation** | HMRC rUK & Scottish 6-Band Income Tax, ITA 2007 s.35 Taper, Class 1/4 NI, CGT, RDR3 SRT |
+| Canada (CAD) | 2025, 2026 | **Verified Calculation & Optimisation** | CRA Federal Tax, ON (+ Surtax), BC, AB, QC (+ 16.5% Abatement), CPP/CPP2/EI, RRSP/FHSA, ITA s.250(1) |
+| Australia (AUD) | FY 2025-26, FY 2026-27 | **Verified Calculation & Optimisation** | ATO Stage 3 Resident Brackets, LITO, 2% Medicare Levy, MLS, Concessional Super, HELP/HECS, ITAA s.6(1) |
 
 ## Technology Stack
 
@@ -72,16 +74,15 @@ npx eslint firestore.rules
 
 - The browser never receives `GEMINI_API_KEY`.
 - External AI processing is **OFF by default**. Users can turn it off at any time.
-- The backend redacts emails, phone numbers, PAN, SSN, NINO, and long account numbers before sending text to Gemini.
+- The backend redacts emails, phone numbers, PAN, SSN, NINO, SIN, TFN, and long account numbers before sending text to Gemini.
 - The backend logs execution metadata only. It does not log taxpayer documents or financial payloads.
 - TaxCalc does not submit filings directly to government portals.
 
 ## Roadmap
 
-- Add senior and super-senior Old Regime slabs and surcharge marginal relief for India.
-- Elevate United States (state brackets) and United Kingdom schedules from Illustrative to Verified.
-- Add Canada and Australia jurisdiction modules.
-- Add authorized filing export connectors when government API access is available.
+- Add senior and super-senior Old Regime slabs and surcharge cliff marginal relief for India.
+- Add remaining smaller US state and Canadian provincial/territorial progressive schedules.
+- Add authorized filing export connectors when official government API access is available.
 
 ## License
 

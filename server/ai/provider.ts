@@ -2,11 +2,11 @@ import { z } from 'zod';
 
 export const ExplainRequestSchema = z.object({
   consentGranted: z.boolean(),
-  jurisdiction: z.enum(['IN', 'US', 'UK']),
+  jurisdiction: z.enum(['IN', 'US', 'UK', 'CA', 'AU']),
   taxPeriodLabel: z.string().min(1).max(60),
   coverageLevel: z.string().min(1).max(60),
   engineVersion: z.string().min(1).max(40),
-  currency: z.enum(['INR', 'USD', 'GBP']),
+  currency: z.enum(['INR', 'USD', 'GBP', 'CAD', 'AUD']),
   grossIncome: z.number().min(0).max(1e12),
   taxableIncome: z.number().min(0).max(1e12),
   appliedDeduction: z.number().min(0).max(1e12),
@@ -36,9 +36,18 @@ export const ExplainOutputSchema = z.object({
 
 export const ExtractDocumentRequestSchema = z.object({
   consentGranted: z.boolean(),
-  jurisdiction: z.enum(['IN', 'US', 'UK']),
+  jurisdiction: z.enum(['IN', 'US', 'UK', 'CA', 'AU']),
   fileName: z.string().min(1).max(160),
-  documentType: z.enum(['payslip', 'form16', 'w2', 'p60', 'broker_statement', 'csv_import']),
+  documentType: z.enum([
+    'payslip',
+    'form16',
+    'w2',
+    'p60',
+    't4',
+    'ato_income_statement',
+    'broker_statement',
+    'csv_import',
+  ]),
   rawText: z.string().min(1).max(25000),
 });
 
@@ -102,6 +111,7 @@ export function redactSensitiveText(input: string): RedactionResult {
 
   applyPattern('email', /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED_EMAIL]');
   applyPattern('US SSN', /\b\d{3}-\d{2}-\d{4}\b/g, '[REDACTED_SSN]');
+  applyPattern('CA SIN / AU TFN', /\b\d{3}[-\s]\d{3}[-\s]\d{3}\b/g, '[REDACTED_TAX_ID]');
   applyPattern('India PAN', /\b[A-Z]{5}\d{4}[A-Z]\b/g, '[REDACTED_PAN]');
   applyPattern('UK NINO', /\b[A-CEGHJ-PR-TW-Z]{2}\s?\d{2}\s?\d{2}\s?\d{2}\s?[A-D]\b/gi, '[REDACTED_NINO]');
   applyPattern('phone', /\b(?:\+?\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, '[REDACTED_PHONE]');
