@@ -410,7 +410,7 @@ test('Audit Regression — Canada 2025 14.5% federal rate transition & 2026 prov
   assert.equal(bc2026.secondaryTax, 1859.33);
 
   // 2026 Ontario C$100,000 salaried: 2026 ON brackets, BPA $12,989 & Surtax threshold $5,818
-  // taxable = 100,000 - (711 + 416) = 98,873; basic = 6,181.404; surtax = (6,181.404 - 5,818)*0.20 = 72.6808 -> 6,254.08
+  // Taxable = 98,873; provincial BPA, base CPP and EI credits reduce basic tax before Ontario surtax.
   const on2026 = calculateUnifiedTaxes({
     ...DEFAULT_UNIFIED_INPUT,
     country: 'CA',
@@ -422,7 +422,7 @@ test('Audit Regression — Canada 2025 14.5% federal rate transition & 2026 prov
     isSelfEmployed: false,
   });
   assert.equal(on2026.taxableIncome, 98873);
-  assert.equal(on2026.secondaryTax, 6254.08);
+  assert.equal(on2026.secondaryTax, 5972.75);
 });
 
 test('Audit Regression — US 2025 OBBBA standard deduction, CA 2025 Schedule Z HOH & NY 2025 HOH brackets', () => {
