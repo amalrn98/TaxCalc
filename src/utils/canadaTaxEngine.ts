@@ -305,11 +305,12 @@ export function calculateCanadaTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
   // Provincial Tax + Ontario Surtax (20% over tier 1 + 36% over tier 2)
   const provGrossTax = computeProgressive(taxableIncome, provCfg.brackets);
   const lowestProvRate = dec(provCfg.brackets[0].rate);
-  const provincialBaseCppCredit = cppPensionable.times(dec('0.0495'));
-  const provCredits = dec(provCfg.bpa)
-    .plus(provincialBaseCppCredit)
-    .plus(eiContribution)
-    .times(lowestProvRate);
+  // Provincial CPP/EI credits are applied only outside Quebec. Quebec uses QPP/QPIP
+  // schedules and credits that are not modelled separately by this engine.
+  const provincialPayrollCredits = province === 'QC'
+    ? dec(0)
+    : cppPensionable.times(dec('0.0495')).plus(eiContribution);
+  const provCredits = dec(provCfg.bpa).plus(provincialPayrollCredits).times(lowestProvRate);
   const basicProvTax = decMax(dec(0), provGrossTax.minus(provCredits));
 
   const onSurtaxT1 = provCfg.ontarioSurtaxTier1 ?? 5710;
