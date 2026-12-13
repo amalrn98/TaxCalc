@@ -28,7 +28,7 @@ jobs:
         run: bun run lint
 
       - name: Unit and rules-source tests
-        run: bun test
+        run: bun run test
 
       - name: Build frontend
         run: bun run build
