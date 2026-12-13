@@ -144,6 +144,43 @@ test('Canada Verified CRA 2025 Federal + Ontario Surtax, Quebec 16.5% Abatement 
   assert.ok(qcRes.primaryTax < onRes.primaryTax);
 });
 
+test('Canada self-employed CPP deduction includes half base CPP and all enhanced CPP/CPP2', () => {
+  const result = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'CA',
+    taxYear: 2025,
+    grossIncome: 100000,
+    caProvince: 'ON',
+    caRrsp: 0,
+    caFhsa: 0,
+    isSelfEmployed: true,
+  });
+
+  // 2025: half of base CPP ($3,356.10) + enhanced tier 1 ($1,356.00)
+  // + full CPP2 ($792.00). YMPE $71,300; YAMPE $81,200.
+  assert.equal(result.appliedDeduction, 5504.1);
+  assert.equal(result.taxableIncome, 94495.9);
+});
+
+test('India Section 80D does not assume eligible senior parents from taxpayer age', () => {
+  const result = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'IN',
+    taxYear: 2025,
+    grossIncome: 1000000,
+    indiaRegime: 'old',
+    indiaAgeBand: 'under_60',
+    indiaSection80C: 0,
+    indiaSection80D: 100000,
+    indiaHraExemption: 0,
+    indiaOtherDeductions: 0,
+    isSelfEmployed: true,
+  });
+
+  assert.equal(result.appliedDeduction, 25000);
+  assert.equal(result.taxableIncome, 975000);
+});
+
 test('Australia Verified ATO Stage 3 Brackets, LITO, 2% Medicare Levy, MLS & HELP', () => {
   // Low-income check: A$35,000 gets full LITO ($700)
   const lowRes = calculateUnifiedTaxes({
