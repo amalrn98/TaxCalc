@@ -1,4 +1,4 @@
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { z } from 'zod';
@@ -29,6 +29,40 @@ interface SecondOpinionCacheEntry {
 const SECOND_OPINION_CACHE_TTL_MS = 10 * 60 * 1000;
 const SECOND_OPINION_CACHE_MAX = 200;
 const secondOpinionCache = new Map<string, SecondOpinionCacheEntry>();
+const AI_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const AI_RATE_LIMIT_MAX_REQUESTS = 30;
+const aiRequestWindows = new Map<string, { startedAt: number; count: number }>();
+
+function aiRateLimit(req: Request, res: Response, next: NextFunction): void {
+  const now = Date.now();
+  const key = req.ip || req.socket.remoteAddress || 'unknown';
+  let window = aiRequestWindows.get(key);
+
+  if (!window || now - window.startedAt >= AI_RATE_LIMIT_WINDOW_MS) {
+    window = { startedAt: now, count: 0 };
+    aiRequestWindows.set(key, window);
+  }
+
+  if (aiRequestWindows.size > 10000) {
+    for (const [client, entry] of aiRequestWindows) {
+      if (now - entry.startedAt >= AI_RATE_LIMIT_WINDOW_MS) aiRequestWindows.delete(client);
+    }
+  }
+
+  if (window.count >= AI_RATE_LIMIT_MAX_REQUESTS) {
+    const retryAfter = Math.max(1, Math.ceil((window.startedAt + AI_RATE_LIMIT_WINDOW_MS - now) / 1000));
+    res.setHeader('Retry-After', String(retryAfter));
+    res.status(429).json({
+      code: 'RATE_LIMITED',
+      message: 'AI request limit reached. Wait before trying again.',
+    });
+    return;
+  }
+
+  window.count += 1;
+  next();
+}
+
 
 function buildSecondOpinionCacheKey(payload: z.infer<typeof SecondOpinionRequestSchema>): string {
   return [
@@ -87,6 +121,10 @@ function mapAiError(err: unknown): { status: number; message: string; code: stri
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  const trustProxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? '0', 10);
+  if (Number.isInteger(trustProxyHops) && trustProxyHops >= 0) {
+    app.set('trust proxy', trustProxyHops);
+  }
   app.use(express.json({ limit: '512kb' }));
 
   // Health & capability metadata (no secrets exposed)
@@ -101,7 +139,7 @@ async function startServer() {
   });
 
   // Controlled Level-0 AI Explanation Route (requires explicit user consent)
-  app.post('/api/v1/ai/explain', async (req: Request, res: Response) => {
+  app.post('/api/v1/ai/explain', aiRateLimit, async (req: Request, res: Response) => {
     const parsed = ExplainRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -136,7 +174,7 @@ async function startServer() {
   });
 
   // Controlled Document Extraction Route (requires explicit user consent; always returns unverified extracted items)
-  app.post('/api/v1/ai/extract-document', async (req: Request, res: Response) => {
+  app.post('/api/v1/ai/extract-document', aiRateLimit, async (req: Request, res: Response) => {
     const parsed = ExtractDocumentRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -191,7 +229,7 @@ async function startServer() {
   });
 
   // Layer-2 Automatic Gemini Search-Grounded Second-Opinion Verification Route
-  app.post('/api/v1/ai/second-opinion', async (req: Request, res: Response) => {
+  app.post('/api/v1/ai/second-opinion', aiRateLimit, async (req: Request, res: Response) => {
     const parsed = SecondOpinionRequestSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
