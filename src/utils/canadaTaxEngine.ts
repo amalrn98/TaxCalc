@@ -248,12 +248,15 @@ export function calculateCanadaTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
     : decMin(gross, dec(cfg.eiMaxInsurable)).times(eiRate);
   const payrollTotal = cppContribution.plus(eiContribution);
 
-  // Enhanced CPP (1% on tier 1 + full CPP2) and employer-half self-employed CPP are deductible from net income
+  // Deductible CPP components: half of base CPP, plus all enhanced contributions.
+  // Self-employed taxpayers pay both halves of enhanced CPP and all CPP2.
+  const baseCppDeduction = input.isSelfEmployed
+    ? cppPensionable.times(dec('0.0495'))
+    : dec(0);
   const enhancedCppDeduction = cppPensionable
-    .times(dec('0.01'))
-    .plus(cpp2Pensionable.times(dec('0.04')));
-  const selfEmployedHalfCpp = input.isSelfEmployed ? cppContribution.times(dec('0.5')) : dec(0);
-  const cppIncomeDeduction = input.isSelfEmployed ? selfEmployedHalfCpp : enhancedCppDeduction;
+    .times(input.isSelfEmployed ? dec('0.02') : dec('0.01'))
+    .plus(cpp2Pensionable.times(input.isSelfEmployed ? dec('0.08') : dec('0.04')));
+  const cppIncomeDeduction = baseCppDeduction.plus(enhancedCppDeduction);
 
   const taxableIncome = decMax(dec(0), gross.minus(preTaxRegistered).minus(cppIncomeDeduction));
 
@@ -302,7 +305,11 @@ export function calculateCanadaTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
   // Provincial Tax + Ontario Surtax (20% over tier 1 + 36% over tier 2)
   const provGrossTax = computeProgressive(taxableIncome, provCfg.brackets);
   const lowestProvRate = dec(provCfg.brackets[0].rate);
-  const provCredits = dec(provCfg.bpa).times(lowestProvRate);
+  const provincialBaseCppCredit = cppPensionable.times(dec('0.0495'));
+  const provCredits = dec(provCfg.bpa)
+    .plus(provincialBaseCppCredit)
+    .plus(eiContribution)
+    .times(lowestProvRate);
   const basicProvTax = decMax(dec(0), provGrossTax.minus(provCredits));
 
   const onSurtaxT1 = provCfg.ontarioSurtaxTier1 ?? 5710;
