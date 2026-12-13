@@ -396,7 +396,7 @@ test('Audit Regression — Canada 2025 14.5% federal rate transition & 2026 prov
   assert.equal(ca2025.primaryTax, 4391.22);
 
   // 2026 British Columbia C$50,000 salaried: 2026 BC lowest rate 5.60% & BPA $13,216
-  // (49,535 - 13,216) * 0.056 = 2,033.86
+  // Apply BC BPA, base CPP credit, and EI credit at the 5.60% lowest rate.
   const bc2026 = calculateUnifiedTaxes({
     ...DEFAULT_UNIFIED_INPUT,
     country: 'CA',
@@ -407,7 +407,7 @@ test('Audit Regression — Canada 2025 14.5% federal rate transition & 2026 prov
     caFhsa: 0,
     isSelfEmployed: false,
   });
-  assert.equal(bc2026.secondaryTax, 2033.86);
+  assert.equal(bc2026.secondaryTax, 1859.33);
 
   // 2026 Ontario C$100,000 salaried: 2026 ON brackets, BPA $12,989 & Surtax threshold $5,818
   // taxable = 100,000 - (711 + 416) = 98,873; basic = 6,181.404; surtax = (6,181.404 - 5,818)*0.20 = 72.6808 -> 6,254.08
@@ -609,7 +609,7 @@ test('Audit Regression — India Surcharge Marginal Relief (₹50L/₹1Cr/₹2Cr
   assert.equal(inSelfEmployedHra.appliedDeduction, 0);
   assert.equal(inSelfEmployedHra.taxableIncome, 1500000);
 
-  // Age-based Old Regime slabs at ₹10,00,000 taxable + Section 80D cap (₹75k <60 vs ₹1L 60+)
+  // Age-based Old Regime slabs at ₹10,00,000 taxable. Section 80D is conservatively capped at taxpayer/family limits because parent facts are not collected.
   const baseOld10L = {
     ...DEFAULT_UNIFIED_INPUT,
     country: 'IN' as const,
@@ -628,7 +628,7 @@ test('Audit Regression — India Surcharge Marginal Relief (₹50L/₹1Cr/₹2Cr
 
   const capUnder60 = calculateUnifiedTaxes({ ...baseOld10L, indiaAgeBand: 'under_60', indiaSection80D: 100000 });
   const capSenior = calculateUnifiedTaxes({ ...baseOld10L, indiaAgeBand: 'senior_60_79', indiaSection80D: 100000 });
-  assert.equal(capUnder60.appliedDeduction, 75000);
-  assert.equal(capSenior.appliedDeduction, 100000);
+  assert.equal(capUnder60.appliedDeduction, 25000);
+  assert.equal(capSenior.appliedDeduction, 50000);
 });
 
