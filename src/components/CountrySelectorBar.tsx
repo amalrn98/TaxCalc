@@ -21,7 +21,7 @@ export const CountrySelectorBar: React.FC<CountrySelectorBarProps> = ({
     <div
       role="group"
       aria-label="Tax Jurisdiction"
-      className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-slate-200/75 p-1"
+      className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg bg-[#D8C9B3] p-1"
     >
       {COUNTRIES.map((code) => {
         const active = country === code;
@@ -34,8 +34,8 @@ export const CountrySelectorBar: React.FC<CountrySelectorBarProps> = ({
             aria-pressed={active}
             data-testid={`country-btn-${code}`}
             onClick={() => onChangeCountry(code)}
-            className={`relative inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-teal-700 ${
-              active ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
+            className={`relative inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#0F5C52] ${
+              active ? 'text-[#231B14]' : 'text-[#524336] hover:text-[#231B14]'
             }`}
           >
             {active && (
@@ -43,13 +43,13 @@ export const CountrySelectorBar: React.FC<CountrySelectorBarProps> = ({
                 layoutId={`countryActiveBg-${layoutGroupId}`}
                 transition={{ type: 'spring', stiffness: 480, damping: 36 }}
                 aria-hidden="true"
-                className="absolute inset-0 rounded-md bg-white shadow-xs"
+                className="absolute inset-0 rounded-md bg-[#F7F1E7] shadow-xs"
               />
             )}
             <span className="relative z-10 inline-flex items-center gap-1">
               {isVerified && (
                 <ShieldCheck
-                  className="hidden h-3.5 w-3.5 text-teal-700 shrink-0 sm:inline-block"
+                  className="hidden h-3.5 w-3.5 text-[#0F5C52] shrink-0 sm:inline-block"
                   aria-hidden="true"
                 />
               )}

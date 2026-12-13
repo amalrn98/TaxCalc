@@ -28,18 +28,18 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6">
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6">
-            <h1 className="text-lg font-semibold text-slate-900">
+        <div className="flex min-h-screen items-center justify-center bg-[#E7DCCB] p-6">
+          <div className="w-full max-w-md rounded-xl border border-[#C9B8A0] bg-[#F1E8DA] p-6">
+            <h1 className="text-lg font-semibold text-[#231B14]">
               Something went wrong
             </h1>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-2 text-sm text-[#4E4034]">
               TaxCalc encountered an error while syncing or rendering your data.
             </p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}
-              className="mt-4 rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
+              className="mt-4 rounded-lg bg-[#0F5C52] px-4 py-2 text-sm font-medium text-[#F5EFE6] hover:bg-[#0B463E]"
             >
               Try Again
             </button>

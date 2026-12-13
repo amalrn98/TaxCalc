@@ -14,8 +14,13 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f9f9f7;
-    color: #0b1215;
+    background-color: #e7dccb;
+    color: #231b14;
+  }
+
+  ::selection {
+    background-color: #d6c5ad;
+    color: #231b14;
   }
 
   h1,

@@ -527,7 +527,7 @@ export function App() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-            className="flex min-h-screen flex-col bg-[#F9F9F7] text-[#0B1215]"
+            className="flex min-h-screen flex-col bg-[#E7DCCB] text-[#231B14]"
           >
             <Header
               activeTab={activeTab}
@@ -554,11 +554,11 @@ export function App() {
                     className="space-y-6"
                   >
                     {/* Calculator Sub-Navigation Strip */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E5DF] pb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#C9B8A0] pb-4">
                       <div
                         role="tablist"
                         aria-label="Calculator Modules"
-                        className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-slate-200/75 p-1"
+                        className="inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-lg bg-[#D8C9B3] p-1"
                       >
                         {calcSubTabs.map((sub) => {
                           const active = calcSubTab === sub.id;
@@ -570,7 +570,7 @@ export function App() {
                               aria-selected={active}
                               onClick={() => setCalcSubTab(sub.id)}
                               className={`relative rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 sm:px-3 sm:text-sm ${
-                                active ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900'
+                                active ? 'text-[#231B14]' : 'text-[#524336] hover:text-[#231B14]'
                               }`}
                             >
                               {active && (
@@ -578,7 +578,7 @@ export function App() {
                                   layoutId="calcSubTabBg"
                                   transition={{ type: 'spring', stiffness: 500, damping: 36 }}
                                   aria-hidden="true"
-                                  className="absolute inset-0 rounded-md bg-white shadow-xs"
+                                  className="absolute inset-0 rounded-md bg-[#F7F1E7] shadow-xs"
                                 />
                               )}
                               <span className="relative z-10 sm:hidden">{sub.mobileLabel}</span>
@@ -597,10 +597,10 @@ export function App() {
                     {calcSubTab === 'income' && (
                       <div className="space-y-6">
                         <div>
-                          <h1 className="font-editorial text-3xl font-medium tracking-tight text-[#0B1215] sm:text-4xl [text-wrap:balance]">
+                          <h1 className="font-editorial text-3xl font-medium tracking-tight text-[#231B14] sm:text-4xl [text-wrap:balance]">
                             Deterministic Global Income Tax Calculator
                           </h1>
-                          <p className="mt-1.5 max-w-2xl text-sm text-slate-600">
+                          <p className="mt-1.5 max-w-2xl text-sm text-[#4E4034]">
                             Decimal-exact progressive brackets, deductions, and paycheck schedules
                             across five verified tax jurisdictions with full statutory citations.
                           </p>
@@ -763,8 +763,8 @@ export function App() {
               </AnimatePresence>
             </main>
 
-            <footer className="border-t border-[#E5E5DF] bg-white">
-              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-slate-500 sm:px-6 lg:px-8">
+            <footer className="border-t border-[#C9B8A0] bg-[#DFD2BE]">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs text-[#5A4B3E] sm:px-6 lg:px-8">
                 <span>
                   TaxCalc is open-source software, not a licensed CPA, Chartered Accountant, or
                   regulated tax advisor.

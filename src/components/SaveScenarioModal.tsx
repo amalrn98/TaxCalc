@@ -71,17 +71,17 @@ export const SaveScenarioModal: React.FC<SaveScenarioModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="save-scenario-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#231B14]/50 p-4 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-lg"
+        className="w-full max-w-md rounded-xl border border-[#C9B8A0] bg-[#F1E8DA] p-6 shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4">
           <h2
             id="save-scenario-title"
-            className="text-base font-semibold text-slate-900"
+            className="text-base font-semibold text-[#231B14]"
           >
             Save Tax Scenario
           </h2>
@@ -89,13 +89,13 @@ export const SaveScenarioModal: React.FC<SaveScenarioModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-teal-700"
+            className="rounded-md p-1 text-[#665647] transition-colors hover:bg-[#E6DAC8] hover:text-[#231B14] focus-visible:outline-2 focus-visible:outline-[#0F5C52]"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <p className="mt-2 text-xs text-slate-500">
+        <p className="mt-2 text-xs text-[#665647]">
           {meta.name} · {meta.yearLabels[input.taxYear]} · Gross{' '}
           {formatMoney(result.grossIncome, input.country)} · Net{' '}
           {formatMoney(result.netTakeHome, input.country)}
@@ -106,11 +106,11 @@ export const SaveScenarioModal: React.FC<SaveScenarioModalProps> = ({
             <div className="flex items-baseline justify-between">
               <label
                 htmlFor="scenario-name-input"
-                className="block text-xs font-medium text-slate-700"
+                className="block text-xs font-medium text-[#352A21]"
               >
                 Scenario Name
               </label>
-              <span className="text-xs text-slate-400">
+              <span className="text-xs text-[#665647]">
                 {isCloudSignedIn ? 'Saves to Cloud' : 'Saves locally'}
               </span>
             </div>
@@ -125,10 +125,10 @@ export const SaveScenarioModal: React.FC<SaveScenarioModalProps> = ({
                 if (error) setError('');
               }}
               placeholder="e.g. Bengaluru ₹24L New Regime"
-              className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+              className="mt-1.5 block w-full rounded-lg border border-[#BFA98E] bg-[#F7F1E7] px-3 py-2 text-sm text-[#231B14] focus:border-[#0F5C52] focus:outline-none focus:ring-2 focus:ring-[#0F5C52]/20"
             />
             {error && (
-              <p role="alert" className="mt-1.5 text-xs font-medium text-red-600">
+              <p role="alert" className="mt-1.5 text-xs font-medium text-[#9B2C2C]">
                 {error}
               </p>
             )}
@@ -138,14 +138,14 @@ export const SaveScenarioModal: React.FC<SaveScenarioModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+              className="rounded-lg border border-[#C9B8A0] bg-[#F7F1E7] px-4 py-2 text-sm font-medium text-[#352A21] transition-colors hover:bg-[#E7DCCB]"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-800 disabled:opacity-60"
+              className="rounded-lg bg-[#0F5C52] px-4 py-2 text-sm font-medium text-[#F5EFE6] transition-colors hover:bg-[#0B463E] disabled:opacity-60"
             >
               {isSaving ? 'Saving...' : 'Save Scenario'}
             </button>

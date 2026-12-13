@@ -18,16 +18,16 @@ export const PayPeriodTable: React.FC<PayPeriodTableProps> = ({
   return (
     <section
       aria-labelledby="paycheck-schedule-heading"
-      className="rounded-xl border border-slate-200 bg-white p-6"
+      className="rounded-xl border border-[#C9B8A0] bg-[#F1E8DA] p-6"
     >
-      <div className="border-b border-slate-100 pb-4">
+      <div className="border-b border-[#D9CBB6] pb-4">
         <h2
           id="paycheck-schedule-heading"
-          className="text-base font-semibold tracking-tight text-slate-900"
+          className="text-base font-semibold tracking-tight text-[#231B14]"
         >
           Paycheck Schedule Breakdown
         </h2>
-        <p className="mt-0.5 text-xs text-slate-500">
+        <p className="mt-0.5 text-xs text-[#665647]">
           Estimated withholding and net deposit per pay period.
         </p>
       </div>
@@ -35,7 +35,7 @@ export const PayPeriodTable: React.FC<PayPeriodTableProps> = ({
       <div className="mt-4 overflow-x-auto">
         <table className="w-full min-w-[580px] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-xs font-medium text-slate-500">
+            <tr className="border-b border-[#C9B8A0] text-xs font-medium text-[#665647]">
               <th scope="col" className="py-2.5 pr-4 font-medium">
                 Period
               </th>
@@ -59,7 +59,7 @@ export const PayPeriodTable: React.FC<PayPeriodTableProps> = ({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#DDD0BC]">
             {PERIOD_ORDER.map((periodKey) => {
               const row = result.periods[periodKey];
               const isSelected = activePeriod === periodKey;
@@ -68,27 +68,27 @@ export const PayPeriodTable: React.FC<PayPeriodTableProps> = ({
               return (
                 <tr
                   key={periodKey}
-                  className={isSelected ? 'bg-teal-50/50' : 'hover:bg-slate-50/70'}
+                  className={isSelected ? 'bg-[#DDEAE6]/65' : 'hover:bg-[#E6DAC8]/70'}
                 >
-                  <td className="py-3 pr-4 text-sm font-medium text-slate-900 whitespace-nowrap">
+                  <td className="py-3 pr-4 text-sm font-medium text-[#231B14] whitespace-nowrap">
                     {row.label}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono text-sm text-slate-700 tabular-nums">
+                  <td className="px-3 py-3 text-right font-mono text-sm text-[#4E4034] tabular-nums">
                     {formatMoney(row.gross, country, cents)}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono text-sm text-slate-600 tabular-nums">
+                  <td className="px-3 py-3 text-right font-mono text-sm text-[#665647] tabular-nums">
                     {formatMoney(row.preTaxSavings, country, cents)}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono text-sm text-slate-700 tabular-nums">
+                  <td className="px-3 py-3 text-right font-mono text-sm text-[#4E4034] tabular-nums">
                     {formatMoney(row.incomeTax, country, cents)}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono text-sm text-slate-700 tabular-nums">
+                  <td className="px-3 py-3 text-right font-mono text-sm text-[#4E4034] tabular-nums">
                     {formatMoney(row.payrollTax, country, cents)}
                   </td>
-                  <td className="px-3 py-3 text-right font-mono text-sm text-slate-700 tabular-nums">
+                  <td className="px-3 py-3 text-right font-mono text-sm text-[#4E4034] tabular-nums">
                     {formatMoney(row.otherTax, country, cents)}
                   </td>
-                  <td className="pl-3 py-3 text-right font-mono text-sm font-semibold text-teal-800 tabular-nums">
+                  <td className="pl-3 py-3 text-right font-mono text-sm font-semibold text-[#0E4F46] tabular-nums">
                     {formatMoney(row.netPay, country, cents)}
                   </td>
                 </tr>

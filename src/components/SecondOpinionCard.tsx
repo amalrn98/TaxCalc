@@ -191,18 +191,18 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
     opinion?.verdict === 'confirmed_current'
       ? {
           label: 'Aligned with Latest Law',
-          badgeClass: 'bg-teal-50 text-teal-800 ring-1 ring-inset ring-teal-200',
+          badgeClass: 'bg-[#DDEAE6] text-[#0E4F46] ring-1 ring-inset ring-[#B4D1C8]',
           Icon: CheckCircle2,
         }
       : opinion?.verdict === 'update_flagged'
         ? {
             label: 'Recent Law Update Flagged',
-            badgeClass: 'bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200',
+            badgeClass: 'bg-[#EFE1C6] text-[#6E4414] ring-1 ring-inset ring-[#D8BC8E]',
             Icon: AlertTriangle,
           }
         : {
             label: 'Verify Filing Assumptions',
-            badgeClass: 'bg-slate-100 text-slate-700 ring-1 ring-inset ring-slate-200',
+            badgeClass: 'bg-[#E6DAC8] text-[#4E4034] ring-1 ring-inset ring-[#C9B8A0]',
             Icon: Info,
           };
 
@@ -212,27 +212,27 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
     <section
       aria-labelledby="second-opinion-heading"
       data-testid="second-opinion-card"
-      className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+      className="rounded-xl border border-[#C9B8A0] bg-[#F1E8DA] p-5 sm:p-6"
     >
       {/* Header Row */}
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
+      <div className="flex flex-col justify-between gap-3 border-b border-[#D9CBB6] pb-4 sm:flex-row sm:items-center">
         <div className="flex items-start gap-2.5">
-          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-teal-200 bg-teal-50 text-teal-800">
+          <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-[#B4D1C8] bg-[#DDEAE6] text-[#0E4F46]">
             <SearchCheck className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2
                 id="second-opinion-heading"
-                className="text-sm font-semibold tracking-tight text-slate-900"
+                className="text-sm font-semibold tracking-tight text-[#231B14]"
               >
                 Gemini Live Statutory Second Opinion
               </h2>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#665647]">
                 Layer 2 · Search-Grounded
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-[#665647]">
               Automatically cross-checks deterministic figures against latest official{' '}
               {meta.name} tax updates using anonymized numbers only.
             </p>
@@ -240,13 +240,13 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-[#C9B8A0] bg-[#E6DAC8] px-2.5 py-1.5 text-xs font-medium text-[#352A21]">
             <input
               type="checkbox"
               data-testid="auto-second-opinion-toggle"
               checked={autoCheckEnabled}
               onChange={(e) => onToggleAutoCheck(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-300 accent-teal-700"
+              className="h-3.5 w-3.5 rounded border-[#BFA98E] accent-[#0F5C52]"
             />
             <span>Auto-check</span>
           </label>
@@ -256,10 +256,10 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
             data-testid="second-opinion-refresh"
             disabled={status === 'loading'}
             onClick={() => void runVerification(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-md border border-[#C9B8A0] bg-[#F7F1E7] px-2.5 py-1.5 text-xs font-medium text-[#352A21] transition-colors hover:border-[#B5A085] hover:bg-[#E7DCCB] disabled:opacity-50"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin text-teal-700' : ''}`}
+              className={`h-3.5 w-3.5 ${status === 'loading' ? 'animate-spin text-[#0F5C52]' : ''}`}
               aria-hidden="true"
             />
             <span>{status === 'loading' ? 'Checking...' : opinion ? 'Re-verify' : 'Verify Now'}</span>
@@ -271,7 +271,7 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
               aria-expanded={expanded}
               aria-label={expanded ? 'Collapse second opinion details' : 'Expand second opinion details'}
               onClick={() => setExpanded((prev) => !prev)}
-              className="rounded-md p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900"
+              className="rounded-md p-1.5 text-[#665647] transition-colors hover:bg-[#E6DAC8] hover:text-[#231B14]"
             >
               <ChevronDown
                 className={`h-4 w-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
@@ -285,10 +285,10 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
       {/* Body States */}
       <div className="mt-4">
         {!autoCheckEnabled && status !== 'ready' && status !== 'loading' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#C9B8A0] bg-[#E6DAC8] px-3.5 py-2.5 text-xs text-[#4E4034]">
             <span>
               Auto second-opinion check is paused (100% local deterministic mode). Click{' '}
-              <strong className="font-medium text-slate-800">Verify Now</strong> or re-enable
+              <strong className="font-medium text-[#231B14]">Verify Now</strong> or re-enable
               Auto-check anytime.
             </span>
           </div>
@@ -298,9 +298,9 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="flex items-center gap-3 rounded-lg border border-teal-100 bg-teal-50/40 px-4 py-3 text-xs text-teal-900"
+            className="flex items-center gap-3 rounded-lg border border-[#B4D1C8] bg-[#DDEAE6]/80 px-4 py-3 text-xs text-[#0E4F46]"
           >
-            <Sparkles className="h-4 w-4 shrink-0 animate-pulse text-teal-700" aria-hidden="true" />
+            <Sparkles className="h-4 w-4 shrink-0 animate-pulse text-[#0F5C52]" aria-hidden="true" />
             <span>
               Cross-checking your {meta.name} ({result.audit.taxPeriodLabel}) deterministic schedule
               against live official tax updates via Google Search...
@@ -312,23 +312,23 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
           <div
             role="status"
             data-testid="second-opinion-status-error"
-            className="flex flex-col justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 px-4 py-3 text-xs text-slate-700 sm:flex-row sm:items-center"
+            className="flex flex-col justify-between gap-3 rounded-lg border border-[#C9B8A0] bg-[#E6DAC8] px-4 py-3 text-xs text-[#352A21] sm:flex-row sm:items-center"
           >
             <div className="flex items-start gap-2.5">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#665647]" aria-hidden="true" />
               <div>
-                <p className="font-medium text-slate-900">
+                <p className="font-medium text-[#231B14]">
                   {errorCode === 'AI_NOT_CONFIGURED'
                     ? 'Live Gemini Second Opinion is ready once an API key is attached'
                     : 'Live Gemini Second Opinion temporarily unavailable'}
                 </p>
-                <p className="mt-0.5 text-slate-600">{errorMessage}</p>
+                <p className="mt-0.5 text-[#4E4034]">{errorMessage}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => void runVerification(true)}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+              className="rounded-md border border-[#BFA98E] bg-[#F7F1E7] px-3 py-1.5 text-xs font-medium text-[#231B14] hover:bg-[#E7DCCB] whitespace-nowrap shrink-0"
             >
               Retry Check
             </button>
@@ -354,21 +354,21 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
                     <VerdictIcon className="h-3 w-3" aria-hidden="true" />
                     {verdictConfig.label}
                   </span>
-                  <h3 className="text-sm font-semibold text-slate-900">{opinion.headline}</h3>
+                  <h3 className="text-sm font-semibold text-[#231B14]">{opinion.headline}</h3>
                 </div>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono text-[11px] text-[#665647]">
                   {opinion.model} {opinion.cached ? '· cached' : '· live search'}
                 </span>
               </div>
 
-              <p className="text-xs leading-relaxed text-slate-700 sm:text-sm">{opinion.summary}</p>
+              <p className="text-xs leading-relaxed text-[#352A21] sm:text-sm">{opinion.summary}</p>
 
               {expanded && (
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 gap-4 rounded-lg border border-slate-100 bg-slate-50/70 p-4 text-xs md:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 rounded-lg border border-[#D2C2AB] bg-[#E6DAC8] p-4 text-xs md:grid-cols-3">
                     <div>
-                      <h4 className="font-semibold text-slate-900">Rule &amp; Bracket Audit</h4>
-                      <ul className="mt-1.5 space-y-1 text-slate-600">
+                      <h4 className="font-semibold text-[#231B14]">Rule &amp; Bracket Audit</h4>
+                      <ul className="mt-1.5 space-y-1 text-[#4E4034]">
                         {opinion.arithmeticAndRuleCheck.map((item, idx) => (
                           <li key={idx}>• {item}</li>
                         ))}
@@ -376,8 +376,8 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
                     </div>
 
                     <div>
-                      <h4 className="font-semibold text-slate-900">Latest Statutory Updates</h4>
-                      <ul className="mt-1.5 space-y-1 text-slate-600">
+                      <h4 className="font-semibold text-[#231B14]">Latest Statutory Updates</h4>
+                      <ul className="mt-1.5 space-y-1 text-[#4E4034]">
                         {opinion.latestStatutoryUpdates.length > 0 ? (
                           opinion.latestStatutoryUpdates.map((item, idx) => (
                             <li key={idx}>• {item}</li>
@@ -389,8 +389,8 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
                     </div>
 
                     <div>
-                      <h4 className="font-semibold text-slate-900">Filing Watch-Outs</h4>
-                      <ul className="mt-1.5 space-y-1 text-slate-600">
+                      <h4 className="font-semibold text-[#231B14]">Filing Watch-Outs</h4>
+                      <ul className="mt-1.5 space-y-1 text-[#4E4034]">
                         {opinion.watchouts.length > 0 ? (
                           opinion.watchouts.map((item, idx) => <li key={idx}>• {item}</li>)
                         ) : (
@@ -402,7 +402,7 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
 
                   {opinion.sources.length > 0 && (
                     <div>
-                      <div className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                      <div className="text-[11px] font-medium uppercase tracking-wider text-[#665647]">
                         Live Grounding Sources Checked
                       </div>
                       <ul className="mt-1.5 flex flex-wrap gap-2">
@@ -412,7 +412,7 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
                               href={src.uri}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-teal-800 transition-colors hover:border-teal-300 hover:bg-teal-50/50"
+                              className="inline-flex items-center gap-1 rounded border border-[#C9B8A0] bg-[#F7F1E7] px-2.5 py-1 text-[11px] font-medium text-[#0E4F46] transition-colors hover:border-[#0F5C52] hover:bg-[#DDEAE6]"
                             >
                               <span className="max-w-[220px] truncate">{src.title}</span>
                               <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -423,9 +423,9 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
                     </div>
                   )}
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-[11px] text-slate-500">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9CBB6] pt-3 text-[11px] text-[#665647]">
                     <span>{opinion.nonAdvisoryNotice}</span>
-                    <span className="font-mono text-slate-400">{opinion.redactionSummary}</span>
+                    <span className="font-mono text-[#665647]">{opinion.redactionSummary}</span>
                   </div>
                 </div>
               )}
