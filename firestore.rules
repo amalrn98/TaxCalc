@@ -1,0 +1,198 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCountry(country) {
+      return country is string && country.size() == 2 && country in ['US', 'IN', 'UK'];
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    function isValidPayload(payload) {
+      return payload is map
+        && payload.keys().hasAll([
+          'country',
+          'taxYear',
+          'filingStatus',
+          'grossIncome',
+          'preTaxRetirement',
+          'deductionType',
+          'itemizedDeductions',
+          'stateTaxRate',
+          'taxCredits',
+          'isSelfEmployed',
+          'indiaRegime',
+          'indiaSection80C',
+          'indiaSection80D',
+          'indiaHraExemption',
+          'indiaOtherDeductions',
+          'ukRegion',
+          'ukPension',
+          'ukStudentLoan'
+        ])
+        && payload.keys().hasOnly([
+          'country',
+          'taxYear',
+          'filingStatus',
+          'grossIncome',
+          'preTaxRetirement',
+          'deductionType',
+          'itemizedDeductions',
+          'stateTaxRate',
+          'taxCredits',
+          'isSelfEmployed',
+          'indiaRegime',
+          'indiaSection80C',
+          'indiaSection80D',
+          'indiaHraExemption',
+          'indiaOtherDeductions',
+          'ukRegion',
+          'ukPension',
+          'ukStudentLoan',
+          'shortTermGains',
+          'longTermGains',
+          'rsuIncome'
+        ])
+        && isValidCountry(payload.country)
+        && (payload.taxYear == 2025 || payload.taxYear == 2026)
+        && payload.filingStatus is string && payload.filingStatus.size() <= 32
+        && isValidNumberRange(payload.grossIncome, 0, 1000000000)
+        && isValidNumberRange(payload.preTaxRetirement, 0, 1000000000)
+        && payload.deductionType is string && payload.deductionType in ['standard', 'itemized']
+        && isValidNumberRange(payload.itemizedDeductions, 0, 1000000000)
+        && isValidNumberRange(payload.stateTaxRate, 0, 20)
+        && isValidNumberRange(payload.taxCredits, 0, 1000000000)
+        && payload.isSelfEmployed is bool
+        && payload.indiaRegime is string && payload.indiaRegime in ['new', 'old']
+        && isValidNumberRange(payload.indiaSection80C, 0, 100000000)
+        && isValidNumberRange(payload.indiaSection80D, 0, 100000000)
+        && isValidNumberRange(payload.indiaHraExemption, 0, 100000000)
+        && isValidNumberRange(payload.indiaOtherDeductions, 0, 100000000)
+        && payload.ukRegion is string && payload.ukRegion in ['england_wales_ni', 'scotland']
+        && isValidNumberRange(payload.ukPension, 0, 100000000)
+        && payload.ukStudentLoan is string && payload.ukStudentLoan in ['none', 'plan1', 'plan2', 'plan4', 'postgrad'];
+    }
+
+    function isValidTaxScenario(data) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'country',
+          'taxYear',
+          'summaryGross',
+          'summaryNet',
+          'summaryTotalTax',
+          'summaryEffectiveRate',
+          'payload',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'country',
+          'taxYear',
+          'summaryGross',
+          'summaryNet',
+          'summaryTotalTax',
+          'summaryEffectiveRate',
+          'payload',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.ownerId == request.auth.uid
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 60
+        && isValidCountry(data.country)
+        && (data.taxYear == 2025 || data.taxYear == 2026)
+        && isValidNumberRange(data.summaryGross, 0, 1000000000)
+        && isValidNumberRange(data.summaryNet, 0, 1000000000)
+        && isValidNumberRange(data.summaryTotalTax, 0, 1000000000)
+        && isValidNumberRange(data.summaryEffectiveRate, 0, 100)
+        && isValidPayload(data.payload)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /scenarios/{scenarioId} {
+      // Single-doc get: verified auth + valid ID + strict ownership check
+      allow get: if isVerified()
+        && isValidId(scenarioId)
+        && existing().ownerId == request.auth.uid;
+
+      // Scoped list: verified auth + enforces ownerId == request.auth.uid on every returned doc
+      allow list: if isVerified()
+        && existing().ownerId == request.auth.uid;
+
+      // Create: verified user + valid ID + schema blueprint + strict server timestamps
+      allow create: if isVerified()
+        && isValidId(scenarioId)
+        && isValidTaxScenario(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Action-based update: validation helper first + immutable ownerId/createdAt + explicit allowed fields
+      allow update: if isVerified()
+        && isValidId(scenarioId)
+        && isValidTaxScenario(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Rename scenario
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt'])
+          ||
+          // Action 2: Refresh scenario calculations/inputs
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name',
+            'country',
+            'taxYear',
+            'summaryGross',
+            'summaryNet',
+            'summaryTotalTax',
+            'summaryEffectiveRate',
+            'payload',
+            'updatedAt'
+          ])
+        );
+
+      // Delete: verified owner only + valid ID
+      allow delete: if isVerified()
+        && isValidId(scenarioId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

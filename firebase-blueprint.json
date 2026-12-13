@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "TaxScenario": {
+      "title": "TaxScenario",
+      "description": "A user-owned saved multi-jurisdiction tax calculation scenario with input parameters and summary figures.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the scenario owner.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "User-provided display name for the saved tax scenario.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "country": {
+          "type": "string",
+          "description": "Tax jurisdiction code.",
+          "enum": ["US", "IN", "UK"]
+        },
+        "taxYear": {
+          "type": "number",
+          "description": "Tax year (2025 or 2026)."
+        },
+        "summaryGross": {
+          "type": "number",
+          "description": "Annual gross income in local currency."
+        },
+        "summaryNet": {
+          "type": "number",
+          "description": "Annual net take-home pay in local currency."
+        },
+        "summaryTotalTax": {
+          "type": "number",
+          "description": "Total estimated annual tax in local currency."
+        },
+        "summaryEffectiveRate": {
+          "type": "number",
+          "description": "Effective total tax rate percentage (0-100)."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured map of input parameters used to reproduce the scenario."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the scenario was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the scenario was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "country",
+        "taxYear",
+        "summaryGross",
+        "summaryNet",
+        "summaryTotalTax",
+        "summaryEffectiveRate",
+        "payload",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/scenarios/{scenarioId}": {
+      "schema": {
+        "$ref": "#/entities/TaxScenario"
+      },
+      "description": "Private user-owned tax calculation scenarios synced across devices."
+    }
+  }
+}

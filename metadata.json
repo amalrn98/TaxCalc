@@ -1,0 +1,8 @@
+{
+  "name": "TaxCalc",
+  "description": "Open-source global tax platform with decimal-exact deterministic computation, statutory residency evaluation, lawful optimisation, verified document ingestion, and privacy-first Gemini explanations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

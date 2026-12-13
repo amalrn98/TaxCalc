@@ -1,0 +1,187 @@
+import express, { type Request, type Response } from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { z } from 'zod';
+import {
+  ExplainRequestSchema,
+  ExtractDocumentRequestSchema,
+} from './server/ai/provider';
+import { GeminiProviderAdapter } from './server/ai/geminiAdapter';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const PORT = Number(process.env.PORT) || 3000;
+const aiAdapter = new GeminiProviderAdapter();
+
+function mapAiError(err: unknown): { status: number; message: string; code: string } {
+  if (err instanceof z.ZodError) {
+    return {
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      message: 'Request or AI response failed schema validation.',
+    };
+  }
+  const anyErr = err as { statusCode?: number; status?: number; code?: string; message?: string };
+  const msg = anyErr?.message ?? 'Unexpected AI provider error.';
+
+  if (anyErr?.code === 'AI_NOT_CONFIGURED' || anyErr?.statusCode === 503) {
+    return {
+      status: 503,
+      code: 'AI_NOT_CONFIGURED',
+      message:
+        'External Gemini AI is not configured in this environment. Deterministic tax calculations remain fully available.',
+    };
+  }
+  if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
+    return {
+      status: 429,
+      code: 'QUOTA_EXHAUSTED',
+      message:
+        'Gemini API rate limit or quota reached. Wait a moment or check your API tier in Settings > Secrets.',
+    };
+  }
+  if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED') || msg.includes('403')) {
+    return {
+      status: 403,
+      code: 'PROVIDER_AUTH_ERROR',
+      message:
+        'Gemini API rejected credentials. Verify the GEMINI_API_KEY in Settings > Secrets.',
+    };
+  }
+  return {
+    status: 502,
+    code: 'AI_PROVIDER_ERROR',
+    message: 'External AI provider could not complete the request. Deterministic calculations are unaffected.',
+  };
+}
+
+async function startServer() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(express.json({ limit: '512kb' }));
+
+  // Health & capability metadata (no secrets exposed)
+  app.get('/api/v1/health', (_req: Request, res: Response) => {
+    res.json({
+      status: 'ok',
+      engineVersion: '2.0.0-decimal',
+      aiProvider: aiAdapter.providerName,
+      aiModel: aiAdapter.modelName,
+      aiProviderConfigured: aiAdapter.isConfigured(),
+    });
+  });
+
+  // Controlled Level-0 AI Explanation Route (requires explicit user consent)
+  app.post('/api/v1/ai/explain', async (req: Request, res: Response) => {
+    const parsed = ExplainRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        code: 'INVALID_PAYLOAD',
+        message: 'Calculation payload failed validation.',
+      });
+      return;
+    }
+
+    if (!parsed.data.consentGranted) {
+      res.status(403).json({
+        code: 'CONSENT_REQUIRED',
+        message:
+          'External AI processing is disabled. Enable external AI consent to request a Gemini explanation.',
+      });
+      return;
+    }
+
+    try {
+      const { explanation, meta } = await aiAdapter.explainCalculation(parsed.data);
+      res.json({
+        provider: meta.provider,
+        model: meta.model,
+        generatedAt: new Date().toISOString(),
+        redactionSummary: meta.redactionSummary,
+        ...explanation,
+      });
+    } catch (err) {
+      const mapped = mapAiError(err);
+      res.status(mapped.status).json({ code: mapped.code, message: mapped.message });
+    }
+  });
+
+  // Controlled Document Extraction Route (requires explicit user consent; always returns unverified extracted items)
+  app.post('/api/v1/ai/extract-document', async (req: Request, res: Response) => {
+    const parsed = ExtractDocumentRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        code: 'INVALID_PAYLOAD',
+        message: 'Document extraction payload failed validation.',
+      });
+      return;
+    }
+
+    if (!parsed.data.consentGranted) {
+      res.status(403).json({
+        code: 'CONSENT_REQUIRED',
+        message:
+          'External AI processing is disabled. Use offline CSV parsing or enable external AI consent.',
+      });
+      return;
+    }
+
+    try {
+      const { extracted, meta } = await aiAdapter.extractDocumentFields(parsed.data);
+      const currency =
+        parsed.data.jurisdiction === 'IN'
+          ? 'INR'
+          : parsed.data.jurisdiction === 'UK'
+            ? 'GBP'
+            : 'USD';
+
+      res.json({
+        provider: meta.provider,
+        model: meta.model,
+        redactionSummary: meta.redactionSummary,
+        items: extracted.items.map((item, idx) => ({
+          id: `ai_doc_${Date.now()}_${idx}`,
+          documentName: parsed.data.fileName,
+          documentType: parsed.data.documentType,
+          pageOrLineRef: item.pageOrLineRef,
+          category: item.category,
+          fieldLabel: item.fieldLabel,
+          extractedAmount: item.extractedAmount,
+          currency,
+          confidence: item.confidence,
+          status: 'extracted' as const,
+          inconsistencyFlag: item.inconsistencyFlag,
+        })),
+      });
+    } catch (err) {
+      const mapped = mapAiError(err);
+      res.status(mapped.status).json({ code: mapped.code, message: mapped.message });
+    }
+  });
+
+  // Mount Vite middleware in development or static dist in production
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(__dirname, 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req: Request, res: Response) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.info(`TaxCalc full-stack server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start TaxCalc server:', err);
+  process.exit(1);
+});

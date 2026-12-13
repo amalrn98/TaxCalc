@@ -1,0 +1,302 @@
+import {
+  CALCULATION_ENGINE_VERSION,
+  type GlobalResidencyDetermination,
+  type JurisdictionResidencyResult,
+  type ResidencyInputFacts,
+} from '../domain/models';
+import { dec } from '../utils/decimalMath';
+
+export const DEFAULT_RESIDENCY_FACTS: ResidencyInputFacts = {
+  taxYear: 2025,
+  indiaDaysCurrentYear: 210,
+  indiaDaysPrior4Years: 900,
+  indiaDaysPrior7Years: 1800,
+  indiaResidentYearsInPrior10: 8,
+  indiaCitizenOrPioVisiting: false,
+  indiaTotalIncomeExclForeignExceeds15L: false,
+  usIsCitizenOrGreenCard: false,
+  usDaysCurrentYear: 45,
+  usDaysPriorYear1: 30,
+  usDaysPriorYear2: 20,
+  ukDaysCurrentYear: 15,
+  ukOnlyHomeInUk: false,
+  ukWorksFullTimeInUk: false,
+  ukTiesCount: 0,
+};
+
+function clampDays(value: number, maxDays = 366): number {
+  if (!Number.isFinite(value) || value < 0) return 0;
+  return Math.min(Math.floor(value), maxDays);
+}
+
+export function evaluateIndiaResidency(facts: ResidencyInputFacts): JurisdictionResidencyResult {
+  const daysCurr = clampDays(facts.indiaDaysCurrentYear, 366);
+  const days4Yr = clampDays(facts.indiaDaysPrior4Years, 1465);
+  const days7Yr = clampDays(facts.indiaDaysPrior7Years, 2560);
+  const resIn10 = clampDays(facts.indiaResidentYearsInPrior10, 10);
+
+  const steps: string[] = [];
+  let isBasicResident = false;
+
+  // Basic Condition 1: >= 182 days in current FY
+  if (daysCurr >= 182) {
+    isBasicResident = true;
+    steps.push(`Satisfies Section 6(1)(a): ${daysCurr} days in India during FY (>= 182 days).`);
+  } else {
+    // Basic Condition 2: >= 60 days (or 120 days for Indian citizen/PIO visiting with Indian income > ₹15L; 182 otherwise) + >= 365 days in prior 4 years
+    const secondConditionDayThreshold = facts.indiaCitizenOrPioVisiting
+      ? facts.indiaTotalIncomeExclForeignExceeds15L
+        ? 120
+        : 182
+      : 60;
+
+    if (daysCurr >= secondConditionDayThreshold && days4Yr >= 365) {
+      isBasicResident = true;
+      steps.push(
+        `Satisfies Section 6(1)(c): ${daysCurr} days (>= ${secondConditionDayThreshold} threshold) and ${days4Yr} days in preceding 4 FYs (>= 365).`
+      );
+    } else {
+      steps.push(
+        `Did not meet Section 6(1) day thresholds (${daysCurr} days current FY; ${days4Yr} days in prior 4 FYs).`
+      );
+    }
+  }
+
+  if (!isBasicResident) {
+    return {
+      jurisdiction: 'IN',
+      statusCode: 'NR',
+      statusLabel: 'Non-Resident (NR)',
+      isTaxResident: false,
+      statutoryTestName: 'Income-tax Act, 1961 — Section 6 Physical Presence Test',
+      sourceProvision: 'Section 6(1) & Section 6(6)',
+      officialUrl: 'https://www.incometaxindia.gov.in/pages/acts/income-tax-act.aspx',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Taxable in India only on income received, accrued, or arising in India.',
+      limitations: [
+        'Deemed residency u/s 6(1A) for stateless Indian citizens earning > ₹15L from Indian sources requires separate statelessness verification.',
+      ],
+    };
+  }
+
+  // RNOR vs ROR under Section 6(6)
+  const triggered120DaySpecialRule =
+    facts.indiaCitizenOrPioVisiting &&
+    facts.indiaTotalIncomeExclForeignExceeds15L &&
+    daysCurr >= 120 &&
+    daysCurr < 182;
+
+  const meetsBothRorConditions = resIn10 >= 2 && days7Yr >= 730 && !triggered120DaySpecialRule;
+
+  if (meetsBothRorConditions) {
+    steps.push(
+      `Satisfies Section 6(6) ROR tests: Resident in ${resIn10}/10 preceding FYs (>= 2) and ${days7Yr} days in preceding 7 FYs (>= 730).`
+    );
+    return {
+      jurisdiction: 'IN',
+      statusCode: 'ROR',
+      statusLabel: 'Resident and Ordinarily Resident (ROR)',
+      isTaxResident: true,
+      statutoryTestName: 'Income-tax Act, 1961 — Section 6 Physical Presence Test',
+      sourceProvision: 'Section 6(1) & Section 6(6)',
+      officialUrl: 'https://www.incometaxindia.gov.in/pages/acts/income-tax-act.aspx',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Worldwide income is taxable in India (subject to applicable DTAA relief).',
+      limitations: [
+        'Does not automatically apply DTAA Article 4 tie-breaker if also resident in another country.',
+      ],
+    };
+  }
+
+  steps.push(
+    triggered120DaySpecialRule
+      ? 'Classified as RNOR under Section 6(6)(c) because residency triggered via 120–181 day visiting citizen/PIO rule.'
+      : `Classified as RNOR under Section 6(6): did not satisfy both >= 2/10 resident years (${resIn10}) and >= 730 days in 7 years (${days7Yr}).`
+  );
+
+  return {
+    jurisdiction: 'IN',
+    statusCode: 'RNOR',
+    statusLabel: 'Resident but Not Ordinarily Resident (RNOR)',
+    isTaxResident: true,
+    statutoryTestName: 'Income-tax Act, 1961 — Section 6 Physical Presence Test',
+    sourceProvision: 'Section 6(1) & Section 6(6)',
+    officialUrl: 'https://www.incometaxindia.gov.in/pages/acts/income-tax-act.aspx',
+    reasoningSteps: steps,
+    scopeOfTaxation:
+      'Taxable on Indian-source income and income from a business controlled in or profession set up in India; most foreign income is exempt.',
+    limitations: [
+      'Confirm RNOR foreign-asset reporting exemptions under Schedule FA with a qualified Chartered Accountant.',
+    ],
+  };
+}
+
+export function evaluateUsResidency(facts: ResidencyInputFacts): JurisdictionResidencyResult {
+  const curr = clampDays(facts.usDaysCurrentYear, 366);
+  const y1 = clampDays(facts.usDaysPriorYear1, 366);
+  const y2 = clampDays(facts.usDaysPriorYear2, 366);
+
+  const weightedDays = dec(curr)
+    .plus(dec(y1).div(3))
+    .plus(dec(y2).div(6))
+    .toDecimalPlaces(2)
+    .toNumber();
+
+  const steps: string[] = [];
+
+  if (facts.usIsCitizenOrGreenCard) {
+    steps.push('Taxpayer is a US citizen or Lawful Permanent Resident (Green Card Test under IRC §7701(b)(1)(A)(i)).');
+    return {
+      jurisdiction: 'US',
+      statusCode: 'US_RESIDENT_STATUS',
+      statusLabel: 'US Tax Resident (Citizenship / Green Card)',
+      isTaxResident: true,
+      statutoryTestName: 'IRC §7701(b) Green Card & Substantial Presence Test',
+      sourceProvision: 'IRC §7701(b)(1)(A)',
+      officialUrl: 'https://www.irs.gov/individuals/international-taxpayers/substantial-presence-test',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Worldwide income is reportable to the IRS (FEIE / Foreign Tax Credit may apply).',
+      limitations: [
+        'Does not evaluate Form 8840 Closer Connection Exception or visa-exempt student/teacher days (F/J/M/Q).',
+      ],
+    };
+  }
+
+  const meetsSpt = curr >= 31 && weightedDays >= 183;
+  steps.push(
+    `Substantial Presence weighted count: ${curr} + (${y1} / 3) + (${y2} / 6) = ${weightedDays} days (threshold: >= 31 current year AND >= 183 weighted).`
+  );
+
+  return {
+    jurisdiction: 'US',
+    statusCode: meetsSpt ? 'US_RESIDENT_SPT' : 'US_NONRESIDENT',
+    statusLabel: meetsSpt
+      ? 'Resident Alien (Substantial Presence Test)'
+      : 'Nonresident Alien (NRA)',
+    isTaxResident: meetsSpt,
+    statutoryTestName: 'IRC §7701(b)(3) Substantial Presence Test',
+    sourceProvision: 'IRC §7701(b)(3)',
+    officialUrl: 'https://www.irs.gov/individuals/international-taxpayers/substantial-presence-test',
+    reasoningSteps: steps,
+    scopeOfTaxation: meetsSpt
+      ? 'Taxable on worldwide income unless a Closer Connection Exception (Form 8840) or tax treaty tie-breaker (Form 8833) applies.'
+      : 'Generally taxable only on US-source income and income effectively connected with a US trade or business.',
+    limitations: [
+      'Exempt-individual visa days (F, J, M, Q), medical condition exclusions, and dual-status first/last year elections are not automatically excluded.',
+    ],
+  };
+}
+
+export function evaluateUkResidency(facts: ResidencyInputFacts): JurisdictionResidencyResult {
+  const days = clampDays(facts.ukDaysCurrentYear, 366);
+  const ties = clampDays(facts.ukTiesCount, 5);
+  const steps: string[] = [];
+
+  // Automatic UK tests (simplified RDR3)
+  if (days >= 183) {
+    steps.push(`Automatic UK Test 1 met: ${days} days spent in the UK (>= 183 days).`);
+    return {
+      jurisdiction: 'UK',
+      statusCode: 'UK_RESIDENT',
+      statusLabel: 'UK Tax Resident (Automatic Day Count)',
+      isTaxResident: true,
+      statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
+      sourceProvision: 'Finance Act 2013, Schedule 45',
+      officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Generally taxable in the UK on worldwide income and gains.',
+      limitations: [
+        'Split-year treatment (Cases 1–8) and Foreign Income and Gains (FIG) transitional rules require detailed review.',
+      ],
+    };
+  }
+
+  if (facts.ukOnlyHomeInUk && days >= 30) {
+    steps.push(`Automatic UK Test 2 met: only home is in the UK and present for ${days} days (>= 30).`);
+    return {
+      jurisdiction: 'UK',
+      statusCode: 'UK_RESIDENT',
+      statusLabel: 'UK Tax Resident (UK Home Test)',
+      isTaxResident: true,
+      statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
+      sourceProvision: 'Finance Act 2013, Schedule 45',
+      officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Generally taxable in the UK on worldwide income and gains.',
+      limitations: ['Automatic overseas tests (e.g., full-time work overseas) take precedence over UK home tests if met.'],
+    };
+  }
+
+  if (facts.ukWorksFullTimeInUk && days >= 46) {
+    steps.push(`Automatic UK Test 3 indicated: full-time work in the UK with ${days} days.`);
+    return {
+      jurisdiction: 'UK',
+      statusCode: 'UK_RESIDENT',
+      statusLabel: 'UK Tax Resident (Full-Time UK Work)',
+      isTaxResident: true,
+      statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
+      sourceProvision: 'Finance Act 2013, Schedule 45',
+      officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Generally taxable in the UK on worldwide income and gains.',
+      limitations: ['Full-time work test requires verifying 365-day work period and 75% UK workday threshold.'],
+    };
+  }
+
+  // Sufficient Ties Test (illustrative arrivers table)
+  let residentByTies = false;
+  if (days >= 121 && ties >= 2) residentByTies = true;
+  else if (days >= 91 && ties >= 3) residentByTies = true;
+  else if (days >= 46 && ties >= 4) residentByTies = true;
+
+  steps.push(
+    `Sufficient Ties Test (illustrative arriver table): ${days} UK days with ${ties} UK ties -> ${residentByTies ? 'Resident' : 'Non-Resident'}.`
+  );
+
+  return {
+    jurisdiction: 'UK',
+    statusCode: residentByTies ? 'UK_RESIDENT_TIES' : 'UK_NONRESIDENT',
+    statusLabel: residentByTies
+      ? 'UK Tax Resident (Sufficient Ties Test)'
+      : 'Non-UK Tax Resident',
+    isTaxResident: residentByTies,
+    statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
+    sourceProvision: 'Finance Act 2013, Schedule 45',
+    officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
+    reasoningSteps: steps,
+    scopeOfTaxation: residentByTies
+      ? 'Generally taxable in the UK on worldwide income and gains.'
+      : 'Generally taxable in the UK only on UK-source income.',
+    limitations: [
+      'Uses arriver Sufficient Ties thresholds; leavers (UK resident in any of the prior 3 tax years) face stricter day/tie thresholds.',
+    ],
+  };
+}
+
+export function evaluateGlobalResidency(
+  facts: ResidencyInputFacts
+): GlobalResidencyDetermination {
+  const determinations: JurisdictionResidencyResult[] = [
+    evaluateIndiaResidency(facts),
+    evaluateUsResidency(facts),
+    evaluateUkResidency(facts),
+  ];
+
+  const residentJurisdictions = determinations.filter((d) => d.isTaxResident);
+  const dualResidencyDetected = residentJurisdictions.length > 1;
+
+  const tieBreakerNotice = dualResidencyDetected
+    ? `Dual tax residency triggered across ${residentJurisdictions
+        .map((r) => `${r.jurisdiction} (${r.statusCode})`)
+        .join(' & ')}. Domestic law residency in multiple countries requires evaluating the applicable Double Taxation Avoidance Agreement (DTAA) Article 4 tie-breaker cascade (permanent home -> centre of vital interests -> habitual abode -> nationality) with a cross-border tax advisor.`
+    : null;
+
+  return {
+    evaluatedAt: new Date().toISOString(),
+    engineVersion: CALCULATION_ENGINE_VERSION,
+    factsSnapshot: { ...facts },
+    determinations,
+    dualResidencyDetected,
+    tieBreakerNotice,
+  };
+}
