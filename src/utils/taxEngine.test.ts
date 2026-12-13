@@ -17,7 +17,11 @@ import {
   SAMPLE_TAX_DOCUMENTS,
 } from './documentParser';
 import { buildDraftReturnPackage } from './returnBuilder';
-import { redactSensitiveText } from '../../server/ai/provider';
+import {
+  extractGroundingSources,
+  parseSecondOpinionResponse,
+  redactSensitiveText,
+} from '../../server/ai/provider';
 
 test('India FY 2025-26 New Regime: 87A zero tax at ₹12.75L gross and marginal relief at ₹12.85L', () => {
   const zeroTaxRes = calculateUnifiedTaxes({
@@ -290,4 +294,44 @@ test('Server PII redactor strips emails, SSN, India PAN, CA SIN / AU TFN, and ph
   assert.ok(!result.sanitizedText.includes('123-45-6789'));
   assert.ok(!result.sanitizedText.includes('123-456-789'));
   assert.ok(result.sanitizedText.includes('1800000'));
+});
+
+test('Second-opinion parser handles fenced JSON, prose fallback, and deduplicates safe HTTPS grounding URLs', () => {
+  const chunks = [
+    { web: { title: 'IRS 2026 Brackets', uri: 'https://www.irs.gov/newsroom/2026' } },
+    { web: { title: 'Duplicate IRS Link', uri: 'https://www.irs.gov/newsroom/2026' } },
+    { web: { title: 'Unsafe Script URL', uri: 'javascript:alert(1)' } },
+    { web: { title: 'CRA Federal Rates', uri: 'https://www.canada.ca/en/revenue-agency.html' } },
+  ];
+
+  const sources = extractGroundingSources(chunks);
+  assert.equal(sources.length, 2);
+  assert.equal(sources[0].uri, 'https://www.irs.gov/newsroom/2026');
+  assert.equal(sources[1].uri, 'https://www.canada.ca/en/revenue-agency.html');
+
+  const fencedResponse = [
+    '```json',
+    JSON.stringify({
+      verdict: 'confirmed_current',
+      headline: 'Matches FY 2025-26 Finance Act 2025 New Regime',
+      summary: 'All slabs, ₹75,000 standard deduction, and 4% cess match current statutory law.',
+      arithmeticAndRuleCheck: ['Section 115BAC(1A) slabs verified.'],
+      latestStatutoryUpdates: ['Finance Act 2025 increased 87A rebate ceiling to ₹12L.'],
+      watchouts: ['Verify employer NPS contributions separately.'],
+    }),
+    '```',
+  ].join('\n');
+
+  const parsedJson = parseSecondOpinionResponse(fencedResponse, chunks);
+  assert.equal(parsedJson.verdict, 'confirmed_current');
+  assert.equal(parsedJson.sources.length, 2);
+  assert.equal(parsedJson.arithmeticAndRuleCheck.length, 1);
+
+  const parsedProse = parseSecondOpinionResponse(
+    'Your calculation aligns with the latest 2025/26 statutory tax thresholds.',
+    chunks
+  );
+  assert.equal(parsedProse.verdict, 'verify_assumptions');
+  assert.ok(parsedProse.summary.includes('2025/26'));
+  assert.equal(parsedProse.sources.length, 2);
 });

@@ -5,6 +5,8 @@ import { z } from 'zod';
 import {
   ExplainRequestSchema,
   ExtractDocumentRequestSchema,
+  SecondOpinionRequestSchema,
+  type SecondOpinionOutput,
 } from './server/ai/provider';
 import { GeminiProviderAdapter } from './server/ai/geminiAdapter';
 
@@ -13,6 +15,32 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const aiAdapter = new GeminiProviderAdapter();
+
+interface SecondOpinionCacheEntry {
+  expiresAt: number;
+  response: SecondOpinionOutput & {
+    provider: string;
+    model: string;
+    checkedAt: string;
+    redactionSummary: string;
+  };
+}
+
+const SECOND_OPINION_CACHE_TTL_MS = 10 * 60 * 1000;
+const SECOND_OPINION_CACHE_MAX = 200;
+const secondOpinionCache = new Map<string, SecondOpinionCacheEntry>();
+
+function buildSecondOpinionCacheKey(payload: z.infer<typeof SecondOpinionRequestSchema>): string {
+  return [
+    payload.jurisdiction,
+    payload.taxPeriodLabel,
+    payload.scheduleSummaryLine,
+    Math.round(payload.grossIncome),
+    Math.round(payload.taxableIncome),
+    Math.round(payload.totalTax),
+    payload.appliedRuleIds.join(','),
+  ].join('|');
+}
 
 function mapAiError(err: unknown): { status: number; message: string; code: string } {
   if (err instanceof z.ZodError) {
@@ -156,6 +184,51 @@ async function startServer() {
           inconsistencyFlag: item.inconsistencyFlag,
         })),
       });
+    } catch (err) {
+      const mapped = mapAiError(err);
+      res.status(mapped.status).json({ code: mapped.code, message: mapped.message });
+    }
+  });
+
+  // Layer-2 Automatic Gemini Search-Grounded Second-Opinion Verification Route
+  app.post('/api/v1/ai/second-opinion', async (req: Request, res: Response) => {
+    const parsed = SecondOpinionRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        code: 'INVALID_PAYLOAD',
+        message: 'Second-opinion calculation payload failed validation.',
+      });
+      return;
+    }
+
+    const cacheKey = buildSecondOpinionCacheKey(parsed.data);
+    const now = Date.now();
+    const cached = secondOpinionCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res.json({ ...cached.response, cached: true });
+      return;
+    }
+
+    try {
+      const { opinion, meta } = await aiAdapter.verifyCalculationSecondOpinion(parsed.data);
+      const responsePayload = {
+        provider: meta.provider,
+        model: meta.model,
+        checkedAt: new Date().toISOString(),
+        redactionSummary: meta.redactionSummary,
+        ...opinion,
+      };
+
+      if (secondOpinionCache.size >= SECOND_OPINION_CACHE_MAX) {
+        const oldestKey = secondOpinionCache.keys().next().value;
+        if (oldestKey) secondOpinionCache.delete(oldestKey);
+      }
+      secondOpinionCache.set(cacheKey, {
+        expiresAt: now + SECOND_OPINION_CACHE_TTL_MS,
+        response: responsePayload,
+      });
+
+      res.json({ ...responsePayload, cached: false });
     } catch (err) {
       const mapped = mapAiError(err);
       res.status(mapped.status).json({ code: mapped.code, message: mapped.message });

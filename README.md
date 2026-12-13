@@ -14,7 +14,7 @@ TaxCalc is an open-source global tax platform for individuals. It calculates tax
 - **Lawful Tax Optimisation:** Separates zero-spend options (such as regime switches or salary sacrifice) from options that need new cash or lock-in (such as 401(k), HSA, RRSP, FHSA, Superannuation, or Section 80C deposits).
 - **Document Verification Gate:** Parses CSV or text statements offline (including synthetic Form 16, W-2, P60, T4, and ATO Income Statements), or extracts fields with Google Gemini after user consent. Extracted values stay unverified until the user approves them.
 - **Draft Return and Audit Trail:** Builds jurisdiction-specific draft return schedules (ITR-1/ITR-2, Form 1040, SA100/SA302, CRA T1 General, ATO Individual Tax Return) and logs key actions in an append-only timeline.
-- **Privacy-First Gemini Integration:** Calls Google Gemini only from the backend server, redacts personal identifiers first, and stays off until the user enables it.
+- **Automatic Gemini Second Opinion:** Runs every completed deterministic calculation through server-side Google Gemini with Google Search Grounding to check the latest tax law updates and cite live sources, using anonymized numbers only. Users can pause auto-checks at any time.
 - **Saved Scenarios:** Stores scenarios locally in the browser or syncs them to Firebase Firestore after Google sign-in.
 
 ## Jurisdiction Coverage
@@ -73,8 +73,8 @@ npx eslint firestore.rules
 ## Privacy and Security Rules
 
 - The browser never receives `GEMINI_API_KEY`.
-- External AI processing is **OFF by default**. Users can turn it off at any time.
-- The backend redacts emails, phone numbers, PAN, SSN, NINO, SIN, TFN, and long account numbers before sending text to Gemini.
+- Automatic Gemini second-opinion checks send anonymized numeric totals only (no names, emails, or tax IDs) and can be paused at any time for fully local use.
+- The backend redacts emails, phone numbers, PAN, SSN, NINO, SIN, TFN, and long account numbers before sending document text or questions to Gemini.
 - The backend logs execution metadata only. It does not log taxpayer documents or financial payloads.
 - TaxCalc does not submit filings directly to government portals.
 

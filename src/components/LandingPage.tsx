@@ -210,9 +210,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterWorkspace }) =>
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#6B7278]">Default AI Telemetry</dt>
+                  <dt className="text-xs text-[#6B7278]">Live Second Opinion</dt>
                   <dd className="mt-1 font-mono text-xl font-medium text-[#0F5C52] tabular-nums sm:text-2xl">
-                    Zero
+                    Gemini
                   </dd>
                 </div>
               </motion.dl>
@@ -500,17 +500,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterWorkspace }) =>
               >
                 <span className="font-editorial text-2xl italic text-[#5EEAD4]">04</span>
                 <h3 className="mt-3 font-editorial text-3xl font-normal text-white">
-                  Privacy-First, Consent-Gated AI
+                  Live Gemini Second Opinion &amp; Zero-PII Guard
                 </h3>
                 <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/70">
-                  TaxCalc works completely offline with external AI turned off by default. When you
-                  explicitly opt in to Google Gemini explanations or document extraction, server-side
-                  redaction strips emails, SSNs, PANs, NINOs, SINs, and TFNs before any request
-                  leaves the server — and extracted observations never alter your numbers until you
-                  verify them.
+                  Every deterministic calculation is automatically cross-checked against the latest
+                  official tax law using Google Gemini with live Search Grounding — sending only
+                  anonymized numbers with zero personal identifiers. You can pause auto-checks
+                  anytime for 100% offline use, and server-side redaction strips emails, SSNs, PANs,
+                  NINOs, SINs, and TFNs before any request leaves the server.
                 </p>
                 <div className="mt-6 border-t border-white/10 pt-4 font-mono text-xs text-[#5EEAD4]">
-                  Consent OFF by default · Server-side PII redaction · Verified-only fact ledger
+                  Search-grounded auto-check · Zero-PII numeric snapshot · Pauseable anytime
                 </div>
               </motion.article>
             </div>

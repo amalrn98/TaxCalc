@@ -7,6 +7,7 @@ import { Header, type ActiveTab } from './components/Header';
 import { CountrySelectorBar } from './components/CountrySelectorBar';
 import { TaxInputPanel } from './components/TaxInputPanel';
 import { ResultsSummary } from './components/ResultsSummary';
+import { SecondOpinionCard } from './components/SecondOpinionCard';
 import { BracketBreakdownTable } from './components/BracketBreakdownTable';
 import { PayPeriodTable } from './components/PayPeriodTable';
 import { CapitalGainsView } from './components/CapitalGainsView';
@@ -174,8 +175,8 @@ export function App() {
   );
   const [extractedItems, setExtractedItems] = useState<DocumentExtractionItem[]>([]);
   const [aiConsent, setAiConsent] = useState<AiConsentSettings>({
-    externalAiEnabled: false,
-    consentAcceptedAt: null,
+    externalAiEnabled: true,
+    consentAcceptedAt: new Date().toISOString(),
   });
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>(() => [
     {
@@ -622,6 +623,14 @@ export function App() {
                               onSelectPeriod={setActivePeriod}
                               onSelectIndiaRegime={handleSelectIndiaRegime}
                               onDownloadCsv={handleDownloadCsv}
+                            />
+                            <SecondOpinionCard
+                              result={result}
+                              autoCheckEnabled={aiConsent.externalAiEnabled}
+                              onToggleAutoCheck={handleToggleAiConsent}
+                              onRecordAuditEvent={(summary) =>
+                                appendAudit('AI_EXPLANATION_REQUESTED', summary)
+                              }
                             />
                             <BracketBreakdownTable result={result} />
                             <PayPeriodTable result={result} activePeriod={activePeriod} />

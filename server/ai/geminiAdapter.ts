@@ -1,17 +1,21 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   ExplainOutputSchema,
   ExtractedFieldOutputSchema,
+  parseSecondOpinionResponse,
   redactSensitiveText,
   type AiExecutionMetadata,
   type AiProviderAdapter,
   type ExplainRequestPayload,
   type ExtractDocumentRequestPayload,
+  type SecondOpinionOutput,
+  type SecondOpinionRequestPayload,
 } from './provider';
 
 const DEFAULT_FREE_TIER_MODEL = 'gemini-4-hydrogen';
 const PROMPT_VERSION_EXPLAIN = 'taxcalc-explain-v1.0';
 const PROMPT_VERSION_EXTRACT = 'taxcalc-extract-v1.0';
+const PROMPT_VERSION_SECOND_OPINION = 'taxcalc-second-opinion-v1.0';
 
 const SAFE_GEMINI_MODEL_PATTERN = /^gemini-[a-z0-9.-]+$/i;
 
@@ -243,5 +247,87 @@ export class GeminiProviderAdapter implements AiProviderAdapter {
     console.info('[TaxCalc AI]', JSON.stringify({ event: 'extract', ...meta, itemCount: parsed.items.length }));
 
     return { extracted: parsed, meta };
+  }
+
+  async verifyCalculationSecondOpinion(payload: SecondOpinionRequestPayload): Promise<{
+    opinion: SecondOpinionOutput;
+    meta: AiExecutionMetadata;
+  }> {
+    const start = Date.now();
+    const ai = createGeminiClient();
+
+    const anonymizedSnapshot = {
+      jurisdiction: payload.jurisdiction,
+      taxPeriodLabel: payload.taxPeriodLabel,
+      currency: payload.currency,
+      grossIncome: payload.grossIncome,
+      appliedDeduction: payload.appliedDeduction,
+      taxableIncome: payload.taxableIncome,
+      primaryTax: { label: payload.primaryTaxLabel, amount: payload.primaryTax },
+      secondaryTax: { label: payload.secondaryTaxLabel, amount: payload.secondaryTax },
+      tertiaryTax: { label: payload.tertiaryTaxLabel, amount: payload.tertiaryTax },
+      totalTax: payload.totalTax,
+      netTakeHome: payload.netTakeHome,
+      effectiveTotalRatePercent: payload.effectiveTotalRate,
+      marginalRatePercent: payload.marginalRate,
+      scheduleSummaryLine: payload.scheduleSummaryLine,
+      appliedRuleIds: payload.appliedRuleIds,
+      assumptions: payload.assumptions,
+    };
+
+    const systemInstruction = [
+      'You are TaxCalc Statutory Second-Opinion Reviewer.',
+      'Use Google Search to check the latest official tax authority rates, slabs/brackets, standard deductions, rebates, surtaxes, and budget amendments for the given jurisdiction and tax period.',
+      'Cross-check whether the deterministic engine result aligns with the latest enacted statutory law.',
+      'RULES:',
+      '1. Never invent tax rates or override deterministic arithmetic silently; if a recent legislative update changes a threshold or rate, flag it clearly.',
+      '2. Return ONLY a single valid JSON object (no markdown prose outside JSON) with these exact keys:',
+      '   - "verdict": one of "confirmed_current", "update_flagged", or "verify_assumptions"',
+      '   - "headline": concise verdict title (max 110 chars)',
+      '   - "summary": 2-3 clear sentences evaluating whether the deterministic calculation matches the latest law',
+      '   - "arithmeticAndRuleCheck": array of 2-3 concise bullet strings verifying key slabs, deductions, and payroll/levy rules',
+      '   - "latestStatutoryUpdates": array of 1-3 concise bullet strings summarizing the latest confirmed tax year updates or budget changes relevant to this schedule',
+      '   - "watchouts": array of 1-3 concise assumption or filing caveats to double-check',
+      '   - "nonAdvisoryNotice": 1 short sentence stating this is software second-opinion verification, not licensed tax advice',
+    ].join('\n');
+
+    const response = await withBoundedRetry(() =>
+      ai.models.generateContent({
+        model: this.modelName,
+        contents: `Perform a live statutory second-opinion check on this deterministic tax calculation snapshot:\n${JSON.stringify(anonymizedSnapshot)}`,
+        config: {
+          systemInstruction,
+          tools: [{ googleSearch: {} }],
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      })
+    );
+
+    const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+    const opinion = parseSecondOpinionResponse(response.text ?? '', groundingChunks);
+    const durationMs = Date.now() - start;
+
+    const meta: AiExecutionMetadata = {
+      provider: this.providerName,
+      model: this.modelName,
+      promptVersion: PROMPT_VERSION_SECOND_OPINION,
+      durationMs,
+      redactionCount: 0,
+      redactionSummary: 'Anonymized numeric calculation snapshot only (zero PII transmitted).',
+    };
+
+    console.info(
+      '[TaxCalc AI]',
+      JSON.stringify({
+        event: 'second_opinion',
+        jurisdiction: payload.jurisdiction,
+        verdict: opinion.verdict,
+        sourceCount: opinion.sources.length,
+        durationMs,
+        model: this.modelName,
+      })
+    );
+
+    return { opinion, meta };
   }
 }

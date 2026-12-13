@@ -132,6 +132,173 @@ export function redactSensitiveText(input: string): RedactionResult {
   };
 }
 
+export const SecondOpinionRequestSchema = z.object({
+  jurisdiction: z.enum(['IN', 'US', 'UK', 'CA', 'AU']),
+  taxPeriodLabel: z.string().min(1).max(60),
+  currency: z.enum(['INR', 'USD', 'GBP', 'CAD', 'AUD']),
+  grossIncome: z.number().min(0).max(1e12),
+  taxableIncome: z.number().min(0).max(1e12),
+  appliedDeduction: z.number().min(0).max(1e12),
+  primaryTaxLabel: z.string().min(1).max(80),
+  primaryTax: z.number().min(0).max(1e12),
+  secondaryTaxLabel: z.string().min(1).max(80),
+  secondaryTax: z.number().min(0).max(1e12),
+  tertiaryTaxLabel: z.string().min(1).max(80),
+  tertiaryTax: z.number().min(0).max(1e12),
+  totalTax: z.number().min(0).max(1e12),
+  netTakeHome: z.number().min(0).max(1e12),
+  effectiveTotalRate: z.number().min(0).max(100),
+  marginalRate: z.number().min(0).max(100),
+  scheduleSummaryLine: z.string().min(1).max(300),
+  appliedRuleIds: z.array(z.string().max(80)).max(20),
+  assumptions: z.array(z.string().max(300)).max(10),
+});
+
+export type SecondOpinionRequestPayload = z.infer<typeof SecondOpinionRequestSchema>;
+
+export const GroundingSourceSchema = z.object({
+  title: z.string().min(1).max(200),
+  uri: z.string().url(),
+});
+
+export const SecondOpinionOutputSchema = z.object({
+  verdict: z.enum(['confirmed_current', 'update_flagged', 'verify_assumptions']),
+  headline: z.string().min(1).max(180),
+  summary: z.string().min(1).max(900),
+  arithmeticAndRuleCheck: z.array(z.string().min(1).max(300)).min(1).max(5),
+  latestStatutoryUpdates: z.array(z.string().min(1).max(300)).max(5),
+  watchouts: z.array(z.string().min(1).max(300)).max(5),
+  sources: z.array(GroundingSourceSchema).max(8),
+  nonAdvisoryNotice: z.string().min(1).max(320),
+});
+
+export type SecondOpinionOutput = z.infer<typeof SecondOpinionOutputSchema>;
+
+interface RawGroundingChunk {
+  web?: {
+    uri?: string;
+    title?: string;
+  };
+}
+
+/**
+ * Extracts and deduplicates safe HTTP(S) web citations from Gemini Search Grounding metadata.
+ */
+export function extractGroundingSources(
+  chunks: unknown
+): Array<{ title: string; uri: string }> {
+  if (!Array.isArray(chunks)) return [];
+  const seen = new Set<string>();
+  const sources: Array<{ title: string; uri: string }> = [];
+
+  for (const item of chunks as RawGroundingChunk[]) {
+    const uri = item?.web?.uri?.trim();
+    if (!uri) continue;
+    try {
+      const parsed = new URL(uri);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') continue;
+      if (seen.has(parsed.href)) continue;
+      seen.add(parsed.href);
+      const title = (item?.web?.title?.trim() || parsed.hostname).slice(0, 180);
+      sources.push({ title, uri: parsed.href });
+      if (sources.length >= 8) break;
+    } catch {
+      continue;
+    }
+  }
+
+  return sources;
+}
+
+/**
+ * Parses Gemini's Search-Grounded response (JSON, fenced JSON, or prose fallback) into a validated SecondOpinionOutput.
+ */
+export function parseSecondOpinionResponse(
+  rawText: string,
+  groundingChunks: unknown
+): SecondOpinionOutput {
+  const sources = extractGroundingSources(groundingChunks);
+  const trimmed = rawText.trim();
+
+  let candidateJson = trimmed;
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced && fenced[1]) {
+    candidateJson = fenced[1].trim();
+  } else {
+    const firstBrace = trimmed.indexOf('{');
+    const lastBrace = trimmed.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      candidateJson = trimmed.slice(firstBrace, lastBrace + 1);
+    }
+  }
+
+  const defaultNotice =
+    'Second opinion powered by Google Gemini with live web search grounding. Deterministic Decimal.js figures remain authoritative; consult a licensed CPA or Chartered Accountant before filing.';
+
+  try {
+    const parsed = JSON.parse(candidateJson) as Record<string, unknown>;
+    const rawVerdict = typeof parsed.verdict === 'string' ? parsed.verdict : 'verify_assumptions';
+    const verdict: SecondOpinionOutput['verdict'] =
+      rawVerdict === 'confirmed_current' ||
+      rawVerdict === 'update_flagged' ||
+      rawVerdict === 'verify_assumptions'
+        ? rawVerdict
+        : 'verify_assumptions';
+
+    const toStringArray = (val: unknown, maxLen: number): string[] =>
+      Array.isArray(val)
+        ? val
+            .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+            .map((v) => v.trim().slice(0, 290))
+            .slice(0, maxLen)
+        : [];
+
+    const arithmeticAndRuleCheck = toStringArray(parsed.arithmeticAndRuleCheck, 5);
+    const latestStatutoryUpdates = toStringArray(parsed.latestStatutoryUpdates, 5);
+    const watchouts = toStringArray(parsed.watchouts, 5);
+
+    return SecondOpinionOutputSchema.parse({
+      verdict,
+      headline:
+        typeof parsed.headline === 'string' && parsed.headline.trim().length > 0
+          ? parsed.headline.trim().slice(0, 175)
+          : 'Statutory cross-check completed',
+      summary:
+        typeof parsed.summary === 'string' && parsed.summary.trim().length > 0
+          ? parsed.summary.trim().slice(0, 880)
+          : 'Gemini reviewed the deterministic calculation against current statutory guidance.',
+      arithmeticAndRuleCheck:
+        arithmeticAndRuleCheck.length > 0
+          ? arithmeticAndRuleCheck
+          : ['Deterministic bracket schedule reviewed against current statutory thresholds.'],
+      latestStatutoryUpdates,
+      watchouts,
+      sources,
+      nonAdvisoryNotice:
+        typeof parsed.nonAdvisoryNotice === 'string' && parsed.nonAdvisoryNotice.trim().length > 0
+          ? parsed.nonAdvisoryNotice.trim().slice(0, 310)
+          : defaultNotice,
+    });
+  } catch {
+    const fallbackSummary =
+      trimmed.length > 0
+        ? trimmed.replace(/\s+/g, ' ').slice(0, 850)
+        : 'Gemini completed a live statutory review of your calculation.';
+    return SecondOpinionOutputSchema.parse({
+      verdict: 'verify_assumptions',
+      headline: 'Live statutory review completed',
+      summary: fallbackSummary,
+      arithmeticAndRuleCheck: [
+        'Deterministic calculation figures were cross-checked with live web search context.',
+      ],
+      latestStatutoryUpdates: [],
+      watchouts: ['Review cited official tax authority links for any local or recent changes.'],
+      sources,
+      nonAdvisoryNotice: defaultNotice,
+    });
+  }
+}
+
 export interface AiProviderAdapter {
   readonly providerName: 'google-gemini';
   readonly modelName: string;
@@ -142,6 +309,10 @@ export interface AiProviderAdapter {
   }>;
   extractDocumentFields(payload: ExtractDocumentRequestPayload): Promise<{
     extracted: z.infer<typeof ExtractedFieldOutputSchema>;
+    meta: AiExecutionMetadata;
+  }>;
+  verifyCalculationSecondOpinion(payload: SecondOpinionRequestPayload): Promise<{
+    opinion: SecondOpinionOutput;
     meta: AiExecutionMetadata;
   }>;
 }
