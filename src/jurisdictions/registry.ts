@@ -137,7 +137,7 @@ export const JURISDICTION_REGISTRY: Record<CountryCode, JurisdictionCoverageDecl
     ],
     knownLimitations: [
       'Section 87A rebate under New Regime applies to normal slab income only; special-rate incomes (e.g., STCG u/s 111A, LTCG u/s 112A) are excluded per statutory proviso.',
-      'Section 80D applies the statutory combined ceiling (₹75,000 under age 60 assuming senior parents max; ₹1,00,000 for age 60+); self-only policies under age 60 are capped at ₹25,000.',
+      'Section 80D is currently modelled conservatively using only the taxpayer/family ceiling (₹25,000 under age 60; ₹50,000 at age 60+). Parent-specific deductions, senior-parent eligibility, preventive-checkup limits, and medical-expense conditions are not separately collected. FY 2026-27 statutory mapping to Section 126 of the Income-tax Act, 2025 remains to be completed.',
       'Presumptive taxation (Sections 44AD/44ADA), Section 80GG self-employed rent deduction, and special-rate surcharge caps (15% cap on equity STCG/LTCG) require specialist review.',
     ],
   },

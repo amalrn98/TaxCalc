@@ -177,8 +177,10 @@ function computeRegimeCore(input: UnifiedTaxInput, regime: IndiaRegime) {
   let totalDeductions = stdDeduction;
   if (regime === 'old') {
     const sec80C = decMin(decNonNegative(input.indiaSection80C), dec(150000));
-    // Section 80D statutory ceiling: ₹75,000 for taxpayers <60 (₹25k self + ₹50k senior parents), ₹1,00,000 for 60+
-    const sec80DCap = ageBand === 'under_60' ? dec(75000) : dec(100000);
+    // The current input is a single taxpayer/family amount. Parent-specific eligibility
+    // and senior-parent limits are not collected, so apply only the taxpayer/family ceiling.
+    // Parent deductions must not be inferred from the taxpayer's age.
+    const sec80DCap = ageBand === 'under_60' ? dec(25000) : dec(50000);
     const sec80D = decMin(decNonNegative(input.indiaSection80D), sec80DCap);
     // Section 10(13A) HRA exemption is statutorily restricted to salaried employees receiving HRA
     const hra = input.isSelfEmployed ? dec(0) : decNonNegative(input.indiaHraExemption);
