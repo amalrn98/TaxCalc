@@ -7,6 +7,7 @@ import {
   US_STATE_OPTIONS,
   type CaProvince,
   type FilingStatus,
+  type IndiaAgeBand,
   type IndiaRegime,
   type TaxYear,
   type UkRegion,
@@ -157,7 +158,7 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
               {input.country === 'US'
                 ? 'Applies 15.3% SE tax & 50% deduction'
                 : input.country === 'IN'
-                  ? 'Removes salaried standard deduction'
+                  ? 'Removes salaried standard deduction & u/s 10(13A) HRA'
                   : input.country === 'UK'
                     ? 'Applies Class 4 NI (6% / 2%)'
                     : input.country === 'CA'
@@ -416,6 +417,27 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
               </p>
             </div>
 
+            <div>
+              <label
+                htmlFor="in-age-band"
+                className="block text-xs font-medium text-slate-600"
+              >
+                Taxpayer Age Category
+              </label>
+              <select
+                id="in-age-band"
+                value={input.indiaAgeBand ?? 'under_60'}
+                onChange={(e) =>
+                  updateField('indiaAgeBand', e.target.value as IndiaAgeBand)
+                }
+                className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+              >
+                <option value="under_60">Below 60 Years (₹2.5L Old Regime Nil)</option>
+                <option value="senior_60_79">Senior Citizen 60–79 (₹3L Old Regime Nil)</option>
+                <option value="super_senior_80_plus">Super Senior 80+ (₹5L Old Regime Nil)</option>
+              </select>
+            </div>
+
             {input.indiaRegime === 'old' && (
               <div className="space-y-3.5">
                 <div>
@@ -449,12 +471,17 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="in-80d"
-                    className="block text-xs font-medium text-slate-600"
-                  >
-                    Section 80D (Health Insurance)
-                  </label>
+                  <div className="flex items-baseline justify-between">
+                    <label
+                      htmlFor="in-80d"
+                      className="block text-xs font-medium text-slate-600"
+                    >
+                      Section 80D (Health Insurance)
+                    </label>
+                    <span className="text-xs text-slate-400">
+                      Cap {(input.indiaAgeBand ?? 'under_60') === 'under_60' ? '₹75k' : '₹1L'}
+                    </span>
+                  </div>
                   <div className="relative mt-1">
                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
                       ₹
@@ -475,12 +502,17 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                 </div>
 
                 <div>
-                  <label
-                    htmlFor="in-hra"
-                    className="block text-xs font-medium text-slate-600"
-                  >
-                    HRA Exemption
-                  </label>
+                  <div className="flex items-baseline justify-between">
+                    <label
+                      htmlFor="in-hra"
+                      className="block text-xs font-medium text-slate-600"
+                    >
+                      HRA Exemption (u/s 10(13A))
+                    </label>
+                    {input.isSelfEmployed && (
+                      <span className="text-[11px] text-amber-700">Salaried only</span>
+                    )}
+                  </div>
                   <div className="relative mt-1">
                     <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center font-mono text-sm text-slate-400">
                       ₹
@@ -490,12 +522,13 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                       type="number"
                       min={0}
                       step={10000}
+                      disabled={input.isSelfEmployed}
                       value={input.indiaHraExemption === 0 ? '' : input.indiaHraExemption}
                       placeholder="0"
                       onChange={(e) =>
                         updateField('indiaHraExemption', parseNumericInput(e.target.value))
                       }
-                      className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15"
+                      className="block w-full rounded-lg border border-slate-300 bg-white py-2 pl-7 pr-3 font-mono text-sm text-slate-900 tabular-nums transition-colors focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/15 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                     />
                   </div>
                 </div>

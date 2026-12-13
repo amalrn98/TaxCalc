@@ -100,8 +100,12 @@ export interface ResidencyInputFacts {
   usDaysCurrentYear: number;
   usDaysPriorYear1: number;
   usDaysPriorYear2: number;
+  usExemptDaysCurrentYear?: number;
+  usExemptDaysPriorYear1?: number;
+  usExemptDaysPriorYear2?: number;
   // UK HMRC Statutory Residence Test facts
   ukDaysCurrentYear: number;
+  ukWasResidentInPrior3Years?: boolean;
   ukOnlyHomeInUk: boolean;
   ukWorksFullTimeInUk: boolean;
   ukTiesCount: number; // 0-5 ties

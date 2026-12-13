@@ -105,34 +105,47 @@ export const US_STATE_OPTIONS: Array<{
   { code: 'CUSTOM', name: 'Other State (Custom Flat Rate)', scheduleType: 'custom', summary: 'Custom rate' },
 ];
 
-// Statutory California FTB Progressive Brackets (2025/2026)
+// Statutory California FTB Progressive Brackets (2025 Form 540 Schedules X, Y, Z incl. 1% MHST over $1M; 2026 uses 2025 baseline pending FTB indexing)
 const CA_FTB_SINGLE_BRACKETS: TaxBracket[] = [
-  { rate: 0.01, min: 0, max: 10756 },
-  { rate: 0.02, min: 10756, max: 25499 },
-  { rate: 0.04, min: 25499, max: 40245 },
-  { rate: 0.06, min: 40245, max: 55866 },
-  { rate: 0.08, min: 55866, max: 70606 },
-  { rate: 0.093, min: 70606, max: 360659 },
-  { rate: 0.103, min: 360659, max: 432787 },
-  { rate: 0.113, min: 432787, max: 721314 },
-  { rate: 0.123, min: 721314, max: 1000000 },
+  { rate: 0.01, min: 0, max: 11079 },
+  { rate: 0.02, min: 11079, max: 26264 },
+  { rate: 0.04, min: 26264, max: 41452 },
+  { rate: 0.06, min: 41452, max: 57542 },
+  { rate: 0.08, min: 57542, max: 72724 },
+  { rate: 0.093, min: 72724, max: 371479 },
+  { rate: 0.103, min: 371479, max: 445771 },
+  { rate: 0.113, min: 445771, max: 742953 },
+  { rate: 0.123, min: 742953, max: 1000000 },
   { rate: 0.133, min: 1000000, max: null },
 ];
 
 const CA_FTB_MFJ_BRACKETS: TaxBracket[] = [
-  { rate: 0.01, min: 0, max: 21512 },
-  { rate: 0.02, min: 21512, max: 50998 },
-  { rate: 0.04, min: 50998, max: 80490 },
-  { rate: 0.06, min: 80490, max: 111732 },
-  { rate: 0.08, min: 111732, max: 141212 },
-  { rate: 0.093, min: 141212, max: 721318 },
-  { rate: 0.103, min: 721318, max: 865574 },
-  { rate: 0.113, min: 865574, max: 1000000 },
-  { rate: 0.123, min: 1000000, max: 1442628 },
-  { rate: 0.133, min: 1442628, max: null },
+  { rate: 0.01, min: 0, max: 22158 },
+  { rate: 0.02, min: 22158, max: 52528 },
+  { rate: 0.04, min: 52528, max: 82904 },
+  { rate: 0.06, min: 82904, max: 115084 },
+  { rate: 0.08, min: 115084, max: 145448 },
+  { rate: 0.093, min: 145448, max: 742958 },
+  { rate: 0.103, min: 742958, max: 891542 },
+  { rate: 0.113, min: 891542, max: 1000000 },
+  { rate: 0.123, min: 1000000, max: 1485906 },
+  { rate: 0.133, min: 1485906, max: null },
 ];
 
-// Statutory New York DTF Progressive Brackets (2025/2026)
+const CA_FTB_HOH_BRACKETS: TaxBracket[] = [
+  { rate: 0.01, min: 0, max: 22173 },
+  { rate: 0.02, min: 22173, max: 52530 },
+  { rate: 0.04, min: 52530, max: 67716 },
+  { rate: 0.06, min: 67716, max: 83805 },
+  { rate: 0.08, min: 83805, max: 98990 },
+  { rate: 0.093, min: 98990, max: 505208 },
+  { rate: 0.103, min: 505208, max: 606251 },
+  { rate: 0.113, min: 606251, max: 1000000 },
+  { rate: 0.123, min: 1000000, max: 1010417 },
+  { rate: 0.133, min: 1010417, max: null },
+];
+
+// Statutory New York DTF Progressive Brackets (2025 Form IT-201-I Schedules; MFS uses Single schedule)
 const NY_DTF_SINGLE_BRACKETS: TaxBracket[] = [
   { rate: 0.04, min: 0, max: 8500 },
   { rate: 0.045, min: 8500, max: 11700 },
@@ -157,15 +170,28 @@ const NY_DTF_MFJ_BRACKETS: TaxBracket[] = [
   { rate: 0.109, min: 25000000, max: null },
 ];
 
+const NY_DTF_HOH_BRACKETS: TaxBracket[] = [
+  { rate: 0.04, min: 0, max: 12800 },
+  { rate: 0.045, min: 12800, max: 17650 },
+  { rate: 0.0525, min: 17650, max: 20900 },
+  { rate: 0.055, min: 20900, max: 107650 },
+  { rate: 0.06, min: 107650, max: 269300 },
+  { rate: 0.0685, min: 269300, max: 1077550 },
+  { rate: 0.0965, min: 1077550, max: 5000000 },
+  { rate: 0.103, min: 5000000, max: 25000000 },
+  { rate: 0.109, min: 25000000, max: null },
+];
+
 export const TAX_YEAR_CONFIGS: Record<TaxYear, TaxYearConfig> = {
   2025: {
     year: 2025,
     socialSecurityWageBase: 176100,
+    // Enacted 2025 standard deductions per IRC §63(c)(7) as amended by P.L. 119-21 (OBBBA, July 4, 2025)
     standardDeduction: {
-      single: 15000,
-      married_jointly: 30000,
-      married_separately: 15000,
-      head_of_household: 22500,
+      single: 15750,
+      married_jointly: 31500,
+      married_separately: 15750,
+      head_of_household: 23625,
     },
     additionalMedicareThreshold: {
       single: 200000,
@@ -392,14 +418,18 @@ function computeUsStateTax(
   }
 
   if (stateCode === 'CA') {
-    const caStdDed = dec(isJoint || filingStatus === 'head_of_household' ? 11080 : 5540);
+    const caStdDed = dec(isJoint || filingStatus === 'head_of_household' ? 11412 : 5706);
     const caTaxable = decMax(dec(0), agi.minus(caStdDed));
-    const brackets = isJoint ? CA_FTB_MFJ_BRACKETS : CA_FTB_SINGLE_BRACKETS;
+    const brackets = isJoint
+      ? CA_FTB_MFJ_BRACKETS
+      : filingStatus === 'head_of_household'
+        ? CA_FTB_HOH_BRACKETS
+        : CA_FTB_SINGLE_BRACKETS;
     const tax = computeProgressiveTax(caTaxable, brackets);
     return {
       stateTax: tax,
       sublabel: 'CA FTB progressive',
-      formula: `CA AGI (${toMoneyString(agi)}) - CA Std Ded (${toMoneyString(caStdDed)}) -> CA progressive brackets`,
+      formula: `CA AGI (${toMoneyString(agi)}) - CA Std Ded (${toMoneyString(caStdDed)}) -> CA 2025 FTB Schedule ${isJoint ? 'Y' : filingStatus === 'head_of_household' ? 'Z' : 'X'}`,
     };
   }
 
@@ -408,12 +438,16 @@ function computeUsStateTax(
       isJoint ? 16050 : filingStatus === 'head_of_household' ? 11200 : 8000
     );
     const nyTaxable = decMax(dec(0), agi.minus(nyStdDed));
-    const brackets = isJoint ? NY_DTF_MFJ_BRACKETS : NY_DTF_SINGLE_BRACKETS;
+    const brackets = isJoint
+      ? NY_DTF_MFJ_BRACKETS
+      : filingStatus === 'head_of_household'
+        ? NY_DTF_HOH_BRACKETS
+        : NY_DTF_SINGLE_BRACKETS;
     const tax = computeProgressiveTax(nyTaxable, brackets);
     return {
       stateTax: tax,
       sublabel: 'NY DTF progressive',
-      formula: `NY AGI (${toMoneyString(agi)}) - NY Std Ded (${toMoneyString(nyStdDed)}) -> NY progressive brackets`,
+      formula: `NY AGI (${toMoneyString(agi)}) - NY Std Ded (${toMoneyString(nyStdDed)}) -> NY progressive brackets (${filingStatus === 'head_of_household' ? 'HOH' : isJoint ? 'MFJ' : 'Single/MFS'})`,
     };
   }
 

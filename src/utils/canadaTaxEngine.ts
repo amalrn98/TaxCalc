@@ -49,8 +49,9 @@ interface CaYearConfig {
 
 const CA_YEAR_CONFIGS: Record<TaxYear, CaYearConfig> = {
   2025: {
+    // Enacted 2025 mid-year reduction from 15% to 14% effective July 1, 2025 yields a 14.5% full-year lowest federal rate (CRA 2025)
     federalBrackets: [
-      { rate: 0.15, min: 0, max: 57375 },
+      { rate: 0.145, min: 0, max: 57375 },
       { rate: 0.205, min: 57375, max: 114750 },
       { rate: 0.26, min: 114750, max: 177882 },
       { rate: 0.29, min: 177882, max: 253414 },
@@ -84,51 +85,105 @@ const CA_YEAR_CONFIGS: Record<TaxYear, CaYearConfig> = {
   },
 };
 
-const CA_PROVINCIAL_SCHEDULES: Record<
-  CaProvince,
-  { bpa: number; brackets: TaxBracket[] }
-> = {
-  ON: {
-    bpa: 12747,
-    brackets: [
-      { rate: 0.0505, min: 0, max: 52886 },
-      { rate: 0.0915, min: 52886, max: 105775 },
-      { rate: 0.1116, min: 105775, max: 150000 },
-      { rate: 0.1216, min: 150000, max: 220000 },
-      { rate: 0.1316, min: 220000, max: null },
-    ],
+interface CaProvincialSchedule {
+  bpa: number;
+  brackets: TaxBracket[];
+  ontarioSurtaxTier1?: number;
+  ontarioSurtaxTier2?: number;
+}
+
+const CA_PROVINCIAL_SCHEDULES: Record<TaxYear, Record<CaProvince, CaProvincialSchedule>> = {
+  2025: {
+    ON: {
+      bpa: 12747,
+      ontarioSurtaxTier1: 5710,
+      ontarioSurtaxTier2: 7307,
+      brackets: [
+        { rate: 0.0505, min: 0, max: 52886 },
+        { rate: 0.0915, min: 52886, max: 105775 },
+        { rate: 0.1116, min: 105775, max: 150000 },
+        { rate: 0.1216, min: 150000, max: 220000 },
+        { rate: 0.1316, min: 220000, max: null },
+      ],
+    },
+    BC: {
+      bpa: 12932,
+      brackets: [
+        { rate: 0.0506, min: 0, max: 49279 },
+        { rate: 0.077, min: 49279, max: 98560 },
+        { rate: 0.105, min: 98560, max: 113158 },
+        { rate: 0.1229, min: 113158, max: 137407 },
+        { rate: 0.147, min: 137407, max: 186306 },
+        { rate: 0.168, min: 186306, max: 259829 },
+        { rate: 0.205, min: 259829, max: null },
+      ],
+    },
+    AB: {
+      bpa: 22323,
+      brackets: [
+        { rate: 0.08, min: 0, max: 60000 },
+        { rate: 0.1, min: 60000, max: 151234 },
+        { rate: 0.12, min: 151234, max: 181481 },
+        { rate: 0.13, min: 181481, max: 241974 },
+        { rate: 0.14, min: 241974, max: 362961 },
+        { rate: 0.15, min: 362961, max: null },
+      ],
+    },
+    QC: {
+      bpa: 18571,
+      brackets: [
+        { rate: 0.14, min: 0, max: 53255 },
+        { rate: 0.19, min: 53255, max: 106495 },
+        { rate: 0.24, min: 106495, max: 129590 },
+        { rate: 0.2575, min: 129590, max: null },
+      ],
+    },
   },
-  BC: {
-    bpa: 12932,
-    brackets: [
-      { rate: 0.0506, min: 0, max: 49279 },
-      { rate: 0.077, min: 49279, max: 98560 },
-      { rate: 0.105, min: 98560, max: 113158 },
-      { rate: 0.1229, min: 113158, max: 137407 },
-      { rate: 0.147, min: 137407, max: 186306 },
-      { rate: 0.168, min: 186306, max: 259829 },
-      { rate: 0.205, min: 259829, max: null },
-    ],
-  },
-  AB: {
-    bpa: 22323,
-    brackets: [
-      { rate: 0.08, min: 0, max: 60000 },
-      { rate: 0.1, min: 60000, max: 151234 },
-      { rate: 0.12, min: 151234, max: 181481 },
-      { rate: 0.13, min: 181481, max: 241974 },
-      { rate: 0.14, min: 241974, max: 362961 },
-      { rate: 0.15, min: 362961, max: null },
-    ],
-  },
-  QC: {
-    bpa: 18571,
-    brackets: [
-      { rate: 0.14, min: 0, max: 53255 },
-      { rate: 0.19, min: 53255, max: 106495 },
-      { rate: 0.24, min: 106495, max: 129590 },
-      { rate: 0.2575, min: 129590, max: null },
-    ],
+  2026: {
+    ON: {
+      bpa: 12989,
+      ontarioSurtaxTier1: 5818,
+      ontarioSurtaxTier2: 7446,
+      brackets: [
+        { rate: 0.0505, min: 0, max: 53891 },
+        { rate: 0.0915, min: 53891, max: 107785 },
+        { rate: 0.1116, min: 107785, max: 150000 },
+        { rate: 0.1216, min: 150000, max: 220000 },
+        { rate: 0.1316, min: 220000, max: null },
+      ],
+    },
+    BC: {
+      bpa: 13216,
+      brackets: [
+        { rate: 0.056, min: 0, max: 50363 },
+        { rate: 0.077, min: 50363, max: 100728 },
+        { rate: 0.105, min: 100728, max: 115648 },
+        { rate: 0.1229, min: 115648, max: 140430 },
+        { rate: 0.147, min: 140430, max: 190405 },
+        { rate: 0.168, min: 190405, max: 265545 },
+        { rate: 0.205, min: 265545, max: null },
+      ],
+    },
+    AB: {
+      bpa: 22769,
+      brackets: [
+        { rate: 0.08, min: 0, max: 61200 },
+        { rate: 0.1, min: 61200, max: 154259 },
+        { rate: 0.12, min: 154259, max: 185111 },
+        { rate: 0.13, min: 185111, max: 246813 },
+        { rate: 0.14, min: 246813, max: 370220 },
+        { rate: 0.15, min: 370220, max: null },
+      ],
+    },
+    QC: {
+      bpa: 18952,
+      brackets: [
+        { rate: 0.14, min: 0, max: 54345 },
+        { rate: 0.19, min: 54345, max: 108680 },
+        { rate: 0.24, min: 108680, max: 132245 },
+        { rate: 0.2575, min: 132245, max: null },
+      ],
+    },
   },
 };
 
@@ -161,9 +216,10 @@ function getMarginalRate(income: Decimal, brackets: TaxBracket[]): Decimal {
 }
 
 export function calculateCanadaTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
-  const cfg = CA_YEAR_CONFIGS[input.taxYear] ?? CA_YEAR_CONFIGS[2025];
+  const year: TaxYear = input.taxYear === 2026 ? 2026 : 2025;
+  const cfg = CA_YEAR_CONFIGS[year];
   const province: CaProvince = input.caProvince ?? 'ON';
-  const provCfg = CA_PROVINCIAL_SCHEDULES[province] ?? CA_PROVINCIAL_SCHEDULES.ON;
+  const provCfg = CA_PROVINCIAL_SCHEDULES[year][province] ?? CA_PROVINCIAL_SCHEDULES[year].ON;
 
   const gross = decNonNegative(input.grossIncome);
 
@@ -243,16 +299,18 @@ export function calculateCanadaTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
     federalTax = decMax(dec(0), federalTax.minus(qcAbatement));
   }
 
-  // Provincial Tax + Ontario Surtax (20% over $5,710 + 36% over $7,307)
+  // Provincial Tax + Ontario Surtax (20% over tier 1 + 36% over tier 2)
   const provGrossTax = computeProgressive(taxableIncome, provCfg.brackets);
   const lowestProvRate = dec(provCfg.brackets[0].rate);
   const provCredits = dec(provCfg.bpa).times(lowestProvRate);
   const basicProvTax = decMax(dec(0), provGrossTax.minus(provCredits));
 
+  const onSurtaxT1 = provCfg.ontarioSurtaxTier1 ?? 5710;
+  const onSurtaxT2 = provCfg.ontarioSurtaxTier2 ?? 7307;
   let ontarioSurtax = dec(0);
   if (province === 'ON') {
-    const tier1 = decMax(dec(0), basicProvTax.minus(dec(5710))).times(dec('0.20'));
-    const tier2 = decMax(dec(0), basicProvTax.minus(dec(7307))).times(dec('0.36'));
+    const tier1 = decMax(dec(0), basicProvTax.minus(dec(onSurtaxT1))).times(dec('0.20'));
+    const tier2 = decMax(dec(0), basicProvTax.minus(dec(onSurtaxT2))).times(dec('0.36'));
     ontarioSurtax = tier1.plus(tier2);
   }
   const provincialTax = basicProvTax.plus(ontarioSurtax);
@@ -338,7 +396,7 @@ export function calculateCanadaTaxes(input: UnifiedTaxInput): UnifiedTaxResult {
       province === 'QC'
         ? '16.5% Quebec refundable federal abatement applied to net federal tax.'
         : province === 'ON'
-          ? 'Ontario Surtax (20% above C$5,710 and 36% above C$7,307 basic provincial tax) included.'
+          ? `Ontario Surtax (20% above C$${onSurtaxT1.toLocaleString('en-CA')} and 36% above C$${onSurtaxT2.toLocaleString('en-CA')} basic provincial tax) included.`
           : 'Federal and provincial Basic Personal Amount non-refundable credits applied.',
       'Decimal arithmetic (28-digit precision, ROUND_HALF_UP) used for all monetary steps.',
     ],
@@ -381,9 +439,10 @@ export function calculateCanadaCapitalGains(
   baseInput: UnifiedTaxInput,
   ordinaryResult: UnifiedTaxResult
 ): CapitalGainsResult {
-  const cfg = CA_YEAR_CONFIGS[baseInput.taxYear] ?? CA_YEAR_CONFIGS[2025];
+  const year: TaxYear = baseInput.taxYear === 2026 ? 2026 : 2025;
+  const cfg = CA_YEAR_CONFIGS[year];
   const province: CaProvince = baseInput.caProvince ?? 'ON';
-  const provCfg = CA_PROVINCIAL_SCHEDULES[province] ?? CA_PROVINCIAL_SCHEDULES.ON;
+  const provCfg = CA_PROVINCIAL_SCHEDULES[year][province] ?? CA_PROVINCIAL_SCHEDULES[year].ON;
 
   const stcg = decNonNegative(cgInput.shortTermGain);
   const ltcg = decNonNegative(cgInput.longTermGain);

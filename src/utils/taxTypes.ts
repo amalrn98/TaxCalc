@@ -26,6 +26,8 @@ export type UsStateCode =
 
 export type IndiaRegime = 'new' | 'old';
 
+export type IndiaAgeBand = 'under_60' | 'senior_60_79' | 'super_senior_80_plus';
+
 export type UkRegion = 'england_wales_ni' | 'scotland';
 
 export type UkStudentLoanPlan = 'none' | 'plan1' | 'plan2' | 'plan4' | 'postgrad';
@@ -154,6 +156,7 @@ export interface UnifiedTaxInput {
   taxCredits: number;
   // India specific
   indiaRegime: IndiaRegime;
+  indiaAgeBand?: IndiaAgeBand;
   indiaSection80C: number;
   indiaSection80D: number;
   indiaHraExemption: number;

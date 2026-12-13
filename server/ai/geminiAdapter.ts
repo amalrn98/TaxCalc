@@ -10,7 +10,7 @@ import {
   type ExtractDocumentRequestPayload,
   type SecondOpinionOutput,
   type SecondOpinionRequestPayload,
-} from './provider';
+} from './provider.ts';
 
 const DEFAULT_FREE_TIER_MODEL = 'gemini-4-hydrogen';
 const PROMPT_VERSION_EXPLAIN = 'taxcalc-explain-v1.0';
@@ -18,6 +18,12 @@ const PROMPT_VERSION_EXTRACT = 'taxcalc-extract-v1.0';
 const PROMPT_VERSION_SECOND_OPINION = 'taxcalc-second-opinion-v1.0';
 
 const SAFE_GEMINI_MODEL_PATTERN = /^gemini-[a-z0-9.-]+$/i;
+
+function stripJsonFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  return fenced && fenced[1] ? fenced[1].trim() : trimmed;
+}
 
 function getConfiguredModel(): string {
   const configured = process.env.GEMINI_MODEL?.trim();
@@ -154,7 +160,7 @@ export class GeminiProviderAdapter implements AiProviderAdapter {
       })
     );
 
-    const rawJson = (response.text ?? '').trim();
+    const rawJson = stripJsonFences(response.text ?? '');
     const parsed = ExplainOutputSchema.parse(JSON.parse(rawJson));
     const durationMs = Date.now() - start;
 
@@ -231,7 +237,7 @@ export class GeminiProviderAdapter implements AiProviderAdapter {
       })
     );
 
-    const rawJson = (response.text ?? '').trim();
+    const rawJson = stripJsonFences(response.text ?? '');
     const parsed = ExtractedFieldOutputSchema.parse(JSON.parse(rawJson));
     const durationMs = Date.now() - start;
 

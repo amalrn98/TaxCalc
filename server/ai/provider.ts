@@ -238,7 +238,7 @@ export function parseSecondOpinionResponse(
   try {
     const parsed = JSON.parse(candidateJson) as Record<string, unknown>;
     const rawVerdict = typeof parsed.verdict === 'string' ? parsed.verdict : 'verify_assumptions';
-    const verdict: SecondOpinionOutput['verdict'] =
+    let verdict: SecondOpinionOutput['verdict'] =
       rawVerdict === 'confirmed_current' ||
       rawVerdict === 'update_flagged' ||
       rawVerdict === 'verify_assumptions'
@@ -257,10 +257,22 @@ export function parseSecondOpinionResponse(
     const latestStatutoryUpdates = toStringArray(parsed.latestStatutoryUpdates, 5);
     const watchouts = toStringArray(parsed.watchouts, 5);
 
+    // Verification integrity: never claim confirmed_current without at least one live web grounding source
+    const downgradedForMissingSources = verdict === 'confirmed_current' && sources.length === 0;
+    if (downgradedForMissingSources) {
+      verdict = 'verify_assumptions';
+      if (watchouts.length < 5) {
+        watchouts.unshift(
+          'Live search grounding returned no verifiable web source citations; confirm thresholds directly with the tax authority.'
+        );
+      }
+    }
+
     return SecondOpinionOutputSchema.parse({
       verdict,
-      headline:
-        typeof parsed.headline === 'string' && parsed.headline.trim().length > 0
+      headline: downgradedForMissingSources
+        ? 'Unverified live check — no web citations returned'
+        : typeof parsed.headline === 'string' && parsed.headline.trim().length > 0
           ? parsed.headline.trim().slice(0, 175)
           : 'Statutory cross-check completed',
       summary:

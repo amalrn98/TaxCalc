@@ -334,4 +334,264 @@ test('Second-opinion parser handles fenced JSON, prose fallback, and deduplicate
   assert.equal(parsedProse.verdict, 'verify_assumptions');
   assert.ok(parsedProse.summary.includes('2025/26'));
   assert.equal(parsedProse.sources.length, 2);
+
+  // Verification integrity regression: confirmed_current with zero grounding sources MUST downgrade
+  const ungrounded = parseSecondOpinionResponse(fencedResponse, []);
+  assert.equal(ungrounded.verdict, 'verify_assumptions');
+  assert.equal(ungrounded.sources.length, 0);
+  assert.ok(ungrounded.watchouts.some((w) => w.toLowerCase().includes('no verifiable web source')));
 });
+
+test('Audit Regression — Canada 2025 14.5% federal rate transition & 2026 provincial schedules (BC 5.60%, ON surtax)', () => {
+  // 2025 Ontario C$50,000 salaried: taxable = 50,000 - 465 (enhanced CPP) = 49,535
+  // 14.5% lowest federal rate on 49,535 - credits (16,129 + 2,301.75 + 820) = 30,284.25 * 0.145 = 4,391.22
+  const ca2025 = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'CA',
+    taxYear: 2025,
+    caProvince: 'ON',
+    grossIncome: 50000,
+    caRrsp: 0,
+    caFhsa: 0,
+    isSelfEmployed: false,
+  });
+  assert.equal(ca2025.taxableIncome, 49535);
+  assert.equal(ca2025.primaryTax, 4391.22);
+
+  // 2026 British Columbia C$50,000 salaried: 2026 BC lowest rate 5.60% & BPA $13,216
+  // (49,535 - 13,216) * 0.056 = 2,033.86
+  const bc2026 = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'CA',
+    taxYear: 2026,
+    caProvince: 'BC',
+    grossIncome: 50000,
+    caRrsp: 0,
+    caFhsa: 0,
+    isSelfEmployed: false,
+  });
+  assert.equal(bc2026.secondaryTax, 2033.86);
+
+  // 2026 Ontario C$100,000 salaried: 2026 ON brackets, BPA $12,989 & Surtax threshold $5,818
+  // taxable = 100,000 - (711 + 416) = 98,873; basic = 6,181.404; surtax = (6,181.404 - 5,818)*0.20 = 72.6808 -> 6,254.08
+  const on2026 = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'CA',
+    taxYear: 2026,
+    caProvince: 'ON',
+    grossIncome: 100000,
+    caRrsp: 0,
+    caFhsa: 0,
+    isSelfEmployed: false,
+  });
+  assert.equal(on2026.taxableIncome, 98873);
+  assert.equal(on2026.secondaryTax, 6254.08);
+});
+
+test('Audit Regression — US 2025 OBBBA standard deduction, CA 2025 Schedule Z HOH & NY 2025 HOH brackets', () => {
+  // 2025 Single $95,000 TX: OBBBA P.L. 119-21 std ded $15,750 -> taxable $79,250 -> federal $12,349.00
+  const us2025Single = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'US',
+    taxYear: 2025,
+    filingStatus: 'single',
+    grossIncome: 95000,
+    preTaxRetirement: 0,
+    deductionType: 'standard',
+    usStateCode: 'TX',
+    isSelfEmployed: false,
+  });
+  assert.equal(us2025Single.standardDeduction, 15750);
+  assert.equal(us2025Single.taxableIncome, 79250);
+  assert.equal(us2025Single.primaryTax, 12349);
+
+  // 2025 HOH $100,000 CA: OBBBA HOH std ded $23,625; CA 2025 std ded $11,412 + Schedule Z -> CA tax $2,784.29
+  const caHoh = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'US',
+    taxYear: 2025,
+    filingStatus: 'head_of_household',
+    grossIncome: 100000,
+    preTaxRetirement: 0,
+    deductionType: 'standard',
+    usStateCode: 'CA',
+    isSelfEmployed: false,
+  });
+  assert.equal(caHoh.standardDeduction, 23625);
+  assert.equal(caHoh.tertiaryTax, 2784.29);
+
+  // 2025 HOH $100,000 NY: NY std ded $11,200 + NY HOH brackets -> NY tax $4,635.38
+  const nyHoh = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'US',
+    taxYear: 2025,
+    filingStatus: 'head_of_household',
+    grossIncome: 100000,
+    preTaxRetirement: 0,
+    deductionType: 'standard',
+    usStateCode: 'NY',
+    isSelfEmployed: false,
+  });
+  assert.equal(nyHoh.tertiaryTax, 4635.38);
+});
+
+test('Audit Regression — US SPT IRC §7701(b)(5) exempt visa days & UK RDR3 SRT precedence and Leaver/Arriver tables', () => {
+  // US F-1 student physically present 300d/yr with all days exempt u/s 7701(b)(5) -> Nonresident Alien
+  const usExempt = evaluateGlobalResidency({
+    ...DEFAULT_RESIDENCY_FACTS,
+    usIsCitizenOrGreenCard: false,
+    usDaysCurrentYear: 300,
+    usDaysPriorYear1: 300,
+    usDaysPriorYear2: 300,
+    usExemptDaysCurrentYear: 300,
+    usExemptDaysPriorYear1: 300,
+    usExemptDaysPriorYear2: 300,
+  });
+  const usDet = usExempt.determinations.find((d) => d.jurisdiction === 'US');
+  assert.equal(usDet?.isTaxResident, false);
+  assert.equal(usDet?.statusCode, 'US_NONRESIDENT');
+
+  // UK SRT precedence regression: Arriver (<46 days) with UK only home -> Non-Resident via 2nd Automatic Overseas Test
+  const ukArriver35 = evaluateGlobalResidency({
+    ...DEFAULT_RESIDENCY_FACTS,
+    ukWasResidentInPrior3Years: false,
+    ukDaysCurrentYear: 35,
+    ukOnlyHomeInUk: true,
+    ukTiesCount: 5,
+  }).determinations.find((d) => d.jurisdiction === 'UK');
+  assert.equal(ukArriver35?.isTaxResident, false);
+  assert.equal(ukArriver35?.statusCode, 'UK_NONRESIDENT_OVERSEAS');
+
+  // UK Leaver (<16 days) -> Non-Resident via 1st Automatic Overseas Test
+  const ukLeaver15 = evaluateGlobalResidency({
+    ...DEFAULT_RESIDENCY_FACTS,
+    ukWasResidentInPrior3Years: true,
+    ukDaysCurrentYear: 15,
+    ukTiesCount: 5,
+  }).determinations.find((d) => d.jurisdiction === 'UK');
+  assert.equal(ukLeaver15?.isTaxResident, false);
+  assert.equal(ukLeaver15?.statusCode, 'UK_NONRESIDENT_OVERSEAS');
+
+  // UK Leaver Table A: 20 days + 4 ties -> Resident; 125 days + 1 tie -> Resident
+  const ukLeaver20 = evaluateGlobalResidency({
+    ...DEFAULT_RESIDENCY_FACTS,
+    ukWasResidentInPrior3Years: true,
+    ukDaysCurrentYear: 20,
+    ukTiesCount: 4,
+  }).determinations.find((d) => d.jurisdiction === 'UK');
+  assert.equal(ukLeaver20?.isTaxResident, true);
+  assert.equal(ukLeaver20?.statusCode, 'UK_RESIDENT_TIES');
+
+  const ukLeaver125 = evaluateGlobalResidency({
+    ...DEFAULT_RESIDENCY_FACTS,
+    ukWasResidentInPrior3Years: true,
+    ukDaysCurrentYear: 125,
+    ukTiesCount: 1,
+  }).determinations.find((d) => d.jurisdiction === 'UK');
+  assert.equal(ukLeaver125?.isTaxResident, true);
+
+  // UK Arriver Table B: 125 days + 1 tie -> Non-Resident (requires >=2 ties)
+  const ukArriver125 = evaluateGlobalResidency({
+    ...DEFAULT_RESIDENCY_FACTS,
+    ukWasResidentInPrior3Years: false,
+    ukDaysCurrentYear: 125,
+    ukTiesCount: 1,
+  }).determinations.find((d) => d.jurisdiction === 'UK');
+  assert.equal(ukArriver125?.isTaxResident, false);
+});
+
+test('Audit Regression — India Surcharge Marginal Relief (₹50L/₹1Cr/₹2Cr/₹5Cr), Salaried-Only HRA & Age Slabs', () => {
+  // ₹51,00,000 taxable (New Regime, salaried gross ₹51,75,000): marginal relief ₹41,000 -> net surcharge ₹70,000, total ₹12,27,200
+  const in51L = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'IN',
+    taxYear: 2025,
+    indiaRegime: 'new',
+    grossIncome: 5175000,
+    isSelfEmployed: false,
+  });
+  assert.equal(in51L.taxableIncome, 5100000);
+  assert.equal(in51L.primaryTax, 1110000);
+  assert.equal(in51L.tertiaryTax, 70000);
+  assert.equal(in51L.secondaryTax, 47200);
+  assert.equal(in51L.totalTax, 1227200);
+
+  // ₹1,01,00,000 taxable (New Regime): marginal relief ₹63,500 -> net surcharge ₹3,28,000, total ₹30,55,520
+  const in101L = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'IN',
+    taxYear: 2025,
+    indiaRegime: 'new',
+    grossIncome: 10175000,
+    isSelfEmployed: false,
+  });
+  assert.equal(in101L.tertiaryTax, 328000);
+  assert.equal(in101L.totalTax, 3055520);
+
+  // ₹2,01,00,000 taxable (New Regime): marginal relief ₹4,95,500 -> net surcharge ₹9,07,000
+  const in201L = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'IN',
+    taxYear: 2025,
+    indiaRegime: 'new',
+    grossIncome: 20175000,
+    isSelfEmployed: false,
+  });
+  assert.equal(in201L.tertiaryTax, 907000);
+
+  // ₹5,01,00,000 taxable (Old Regime <60, self-employed): 37% cliff marginal relief ₹17,18,600 -> net surcharge ₹37,73,125
+  const in501LOld = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'IN',
+    taxYear: 2025,
+    indiaRegime: 'old',
+    indiaAgeBand: 'under_60',
+    grossIncome: 50100000,
+    isSelfEmployed: true,
+    indiaSection80C: 0,
+    indiaSection80D: 0,
+    indiaHraExemption: 0,
+    indiaOtherDeductions: 0,
+  });
+  assert.equal(in501LOld.primaryTax, 14842500);
+  assert.equal(in501LOld.tertiaryTax, 3773125);
+
+  // Self-employed HRA u/s 10(13A) must be disallowed
+  const inSelfEmployedHra = calculateUnifiedTaxes({
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'IN',
+    taxYear: 2025,
+    indiaRegime: 'old',
+    grossIncome: 1500000,
+    isSelfEmployed: true,
+    indiaSection80C: 0,
+    indiaSection80D: 0,
+    indiaHraExemption: 200000,
+    indiaOtherDeductions: 0,
+  });
+  assert.equal(inSelfEmployedHra.appliedDeduction, 0);
+  assert.equal(inSelfEmployedHra.taxableIncome, 1500000);
+
+  // Age-based Old Regime slabs at ₹10,00,000 taxable + Section 80D cap (₹75k <60 vs ₹1L 60+)
+  const baseOld10L = {
+    ...DEFAULT_UNIFIED_INPUT,
+    country: 'IN' as const,
+    taxYear: 2025 as const,
+    indiaRegime: 'old' as const,
+    grossIncome: 1000000,
+    isSelfEmployed: true,
+    indiaSection80C: 0,
+    indiaSection80D: 0,
+    indiaHraExemption: 0,
+    indiaOtherDeductions: 0,
+  };
+  assert.equal(calculateUnifiedTaxes({ ...baseOld10L, indiaAgeBand: 'under_60' }).primaryTax, 112500);
+  assert.equal(calculateUnifiedTaxes({ ...baseOld10L, indiaAgeBand: 'senior_60_79' }).primaryTax, 110000);
+  assert.equal(calculateUnifiedTaxes({ ...baseOld10L, indiaAgeBand: 'super_senior_80_plus' }).primaryTax, 100000);
+
+  const capUnder60 = calculateUnifiedTaxes({ ...baseOld10L, indiaAgeBand: 'under_60', indiaSection80D: 100000 });
+  const capSenior = calculateUnifiedTaxes({ ...baseOld10L, indiaAgeBand: 'senior_60_79', indiaSection80D: 100000 });
+  assert.equal(capUnder60.appliedDeduction, 75000);
+  assert.equal(capSenior.appliedDeduction, 100000);
+});
+

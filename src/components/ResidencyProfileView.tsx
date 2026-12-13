@@ -315,6 +315,26 @@ export const ResidencyProfileView: React.FC<ResidencyProfileViewProps> = ({
               </div>
             </div>
 
+            <div>
+              <label htmlFor="us-exempt-curr" className="block text-xs font-medium text-slate-700">
+                Exempt Visa Days (F/J/M/Q Form 8843 — Current Yr)
+              </label>
+              <input
+                id="us-exempt-curr"
+                type="number"
+                min={0}
+                max={366}
+                value={residencyFacts.usExemptDaysCurrentYear ?? 0}
+                onChange={(e) =>
+                  onChangeResidencyFacts({
+                    ...residencyFacts,
+                    usExemptDaysCurrentYear: Number(e.target.value) || 0,
+                  })
+                }
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900"
+              />
+            </div>
+
             <label className="flex items-center gap-2 pt-1 text-xs text-slate-700">
               <input
                 type="checkbox"
@@ -381,6 +401,20 @@ export const ResidencyProfileView: React.FC<ResidencyProfileViewProps> = ({
               />
             </div>
 
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={Boolean(residencyFacts.ukWasResidentInPrior3Years)}
+                onChange={(e) =>
+                  onChangeResidencyFacts({
+                    ...residencyFacts,
+                    ukWasResidentInPrior3Years: e.target.checked,
+                  })
+                }
+                className="rounded border-slate-300 accent-teal-700"
+              />
+              UK resident in any of prior 3 tax years (Leaver)
+            </label>
             <label className="flex items-center gap-2 text-xs text-slate-700">
               <input
                 type="checkbox"

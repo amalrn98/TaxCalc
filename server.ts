@@ -7,8 +7,8 @@ import {
   ExtractDocumentRequestSchema,
   SecondOpinionRequestSchema,
   type SecondOpinionOutput,
-} from './server/ai/provider';
-import { GeminiProviderAdapter } from './server/ai/geminiAdapter';
+} from './server/ai/provider.ts';
+import { GeminiProviderAdapter } from './server/ai/geminiAdapter.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -246,7 +246,7 @@ async function startServer() {
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('/{*splat}', (_req: Request, res: Response) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

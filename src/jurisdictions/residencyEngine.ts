@@ -18,7 +18,11 @@ export const DEFAULT_RESIDENCY_FACTS: ResidencyInputFacts = {
   usDaysCurrentYear: 45,
   usDaysPriorYear1: 30,
   usDaysPriorYear2: 20,
+  usExemptDaysCurrentYear: 0,
+  usExemptDaysPriorYear1: 0,
+  usExemptDaysPriorYear2: 0,
   ukDaysCurrentYear: 15,
+  ukWasResidentInPrior3Years: false,
   ukOnlyHomeInUk: false,
   ukWorksFullTimeInUk: false,
   ukTiesCount: 0,
@@ -133,9 +137,17 @@ export function evaluateIndiaResidency(facts: ResidencyInputFacts): Jurisdiction
 }
 
 export function evaluateUsResidency(facts: ResidencyInputFacts): JurisdictionResidencyResult {
-  const curr = clampDays(facts.usDaysCurrentYear, 366);
-  const y1 = clampDays(facts.usDaysPriorYear1, 366);
-  const y2 = clampDays(facts.usDaysPriorYear2, 366);
+  const currPhysical = clampDays(facts.usDaysCurrentYear, 366);
+  const y1Physical = clampDays(facts.usDaysPriorYear1, 366);
+  const y2Physical = clampDays(facts.usDaysPriorYear2, 366);
+
+  const exemptCurr = Math.min(currPhysical, clampDays(facts.usExemptDaysCurrentYear ?? 0, 366));
+  const exemptY1 = Math.min(y1Physical, clampDays(facts.usExemptDaysPriorYear1 ?? 0, 366));
+  const exemptY2 = Math.min(y2Physical, clampDays(facts.usExemptDaysPriorYear2 ?? 0, 366));
+
+  const curr = currPhysical - exemptCurr;
+  const y1 = y1Physical - exemptY1;
+  const y2 = y2Physical - exemptY2;
 
   const weightedDays = dec(curr)
     .plus(dec(y1).div(3))
@@ -158,14 +170,20 @@ export function evaluateUsResidency(facts: ResidencyInputFacts): JurisdictionRes
       reasoningSteps: steps,
       scopeOfTaxation: 'Worldwide income is reportable to the IRS (FEIE / Foreign Tax Credit may apply).',
       limitations: [
-        'Does not evaluate Form 8840 Closer Connection Exception or visa-exempt student/teacher days (F/J/M/Q).',
+        'Green Card holders remain US tax residents until lawful permanent resident status is formally abandoned or rescinded (Form I-407 / treaty election).',
       ],
     };
   }
 
+  if (exemptCurr > 0 || exemptY1 > 0 || exemptY2 > 0) {
+    steps.push(
+      `Excluded IRC §7701(b)(5) exempt-individual visa days (Form 8843): current year ${exemptCurr}d, prior year 1 ${exemptY1}d, prior year 2 ${exemptY2}d.`
+    );
+  }
+
   const meetsSpt = curr >= 31 && weightedDays >= 183;
   steps.push(
-    `Substantial Presence weighted count: ${curr} + (${y1} / 3) + (${y2} / 6) = ${weightedDays} days (threshold: >= 31 current year AND >= 183 weighted).`
+    `Substantial Presence countable days: ${curr} + (${y1} / 3) + (${y2} / 6) = ${weightedDays} weighted days (threshold: >= 31 current year AND >= 183 weighted).`
   );
 
   return {
@@ -175,15 +193,15 @@ export function evaluateUsResidency(facts: ResidencyInputFacts): JurisdictionRes
       ? 'Resident Alien (Substantial Presence Test)'
       : 'Nonresident Alien (NRA)',
     isTaxResident: meetsSpt,
-    statutoryTestName: 'IRC §7701(b)(3) Substantial Presence Test',
-    sourceProvision: 'IRC §7701(b)(3)',
+    statutoryTestName: 'IRC §7701(b)(3) & §7701(b)(5) Substantial Presence Test',
+    sourceProvision: 'IRC §7701(b)(3) & §7701(b)(5)',
     officialUrl: 'https://www.irs.gov/individuals/international-taxpayers/substantial-presence-test',
     reasoningSteps: steps,
     scopeOfTaxation: meetsSpt
       ? 'Taxable on worldwide income unless a Closer Connection Exception (Form 8840) or tax treaty tie-breaker (Form 8833) applies.'
       : 'Generally taxable only on US-source income and income effectively connected with a US trade or business.',
     limitations: [
-      'Exempt-individual visa days (F, J, M, Q), medical condition exclusions, and dual-status first/last year elections are not automatically excluded.',
+      'Verify Form 8843 filing eligibility (e.g., 5-calendar-year limit for F/J students and 2-of-6-year limit for J/Q teachers/trainees), medical condition exclusions, and Form 8840 Closer Connection Exception separately.',
     ],
   };
 }
@@ -191,17 +209,60 @@ export function evaluateUsResidency(facts: ResidencyInputFacts): JurisdictionRes
 export function evaluateUkResidency(facts: ResidencyInputFacts): JurisdictionResidencyResult {
   const days = clampDays(facts.ukDaysCurrentYear, 366);
   const ties = clampDays(facts.ukTiesCount, 5);
+  const isLeaver = Boolean(facts.ukWasResidentInPrior3Years);
   const steps: string[] = [];
 
+  // STEP 1: HMRC RDR3 Automatic Overseas Tests (Finance Act 2013 Sch 45 Part 2) take statutory precedence over Automatic UK Tests
+  if (isLeaver && days < 16) {
+    steps.push(
+      `1st Automatic Overseas Test met (Leaver — UK resident in >= 1 of prior 3 tax years): ${days} UK days (< 16 days). Takes precedence over Automatic UK Tests.`
+    );
+    return {
+      jurisdiction: 'UK',
+      statusCode: 'UK_NONRESIDENT_OVERSEAS',
+      statusLabel: 'Non-UK Tax Resident (Automatic Overseas Test)',
+      isTaxResident: false,
+      statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
+      sourceProvision: 'Finance Act 2013, Schedule 45, Para 12',
+      officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Generally taxable in the UK only on UK-source income.',
+      limitations: [
+        'Deceased-in-year exception (4th/5th Automatic Overseas Tests) and temporary non-residence anti-avoidance rules are not evaluated.',
+      ],
+    };
+  }
+
+  if (!isLeaver && days < 46) {
+    steps.push(
+      `2nd Automatic Overseas Test met (Arriver — non-resident in all 3 prior tax years): ${days} UK days (< 46 days). Takes precedence over Automatic UK Tests.`
+    );
+    return {
+      jurisdiction: 'UK',
+      statusCode: 'UK_NONRESIDENT_OVERSEAS',
+      statusLabel: 'Non-UK Tax Resident (Automatic Overseas Test)',
+      isTaxResident: false,
+      statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
+      sourceProvision: 'Finance Act 2013, Schedule 45, Para 13',
+      officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
+      reasoningSteps: steps,
+      scopeOfTaxation: 'Generally taxable in the UK only on UK-source income.',
+      limitations: [
+        '3rd Automatic Overseas Test (full-time work overseas with <91 UK days and <31 UK workdays) requires separate workday-hour verification.',
+      ],
+    };
+  }
+
+  // STEP 2: HMRC RDR3 Automatic UK Tests (Finance Act 2013 Sch 45 Part 2)
   if (days >= 183) {
-    steps.push(`Automatic UK Test 1 met: ${days} days spent in the UK (>= 183 days).`);
+    steps.push(`1st Automatic UK Test met: ${days} days spent in the UK (>= 183 days).`);
     return {
       jurisdiction: 'UK',
       statusCode: 'UK_RESIDENT',
       statusLabel: 'UK Tax Resident (Automatic Day Count)',
       isTaxResident: true,
       statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
-      sourceProvision: 'Finance Act 2013, Schedule 45',
+      sourceProvision: 'Finance Act 2013, Schedule 45, Para 7',
       officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
       reasoningSteps: steps,
       scopeOfTaxation: 'Generally taxable in the UK on worldwide income and gains.',
@@ -212,62 +273,78 @@ export function evaluateUkResidency(facts: ResidencyInputFacts): JurisdictionRes
   }
 
   if (facts.ukOnlyHomeInUk && days >= 30) {
-    steps.push(`Automatic UK Test 2 met: only home is in the UK and present for ${days} days (>= 30).`);
+    steps.push(
+      `2nd Automatic UK Test met (Automatic Overseas Tests 1 & 2 not met): only home is in the UK and present for ${days} days (>= 30).`
+    );
     return {
       jurisdiction: 'UK',
       statusCode: 'UK_RESIDENT',
       statusLabel: 'UK Tax Resident (UK Home Test)',
       isTaxResident: true,
       statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
-      sourceProvision: 'Finance Act 2013, Schedule 45',
+      sourceProvision: 'Finance Act 2013, Schedule 45, Para 8',
       officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
       reasoningSteps: steps,
       scopeOfTaxation: 'Generally taxable in the UK on worldwide income and gains.',
-      limitations: ['Automatic overseas tests (e.g., full-time work overseas) take precedence over UK home tests if met.'],
+      limitations: [
+        '3rd Automatic Overseas Test (full-time work overseas with <91 UK days and <31 UK workdays) still takes precedence if satisfied; 91-consecutive-day home ownership window must also be verified.',
+      ],
     };
   }
 
   if (facts.ukWorksFullTimeInUk && days >= 46) {
-    steps.push(`Automatic UK Test 3 indicated: full-time work in the UK with ${days} days.`);
+    steps.push(`3rd Automatic UK Test indicated: full-time work in the UK with ${days} days.`);
     return {
       jurisdiction: 'UK',
       statusCode: 'UK_RESIDENT',
       statusLabel: 'UK Tax Resident (Full-Time UK Work)',
       isTaxResident: true,
       statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
-      sourceProvision: 'Finance Act 2013, Schedule 45',
+      sourceProvision: 'Finance Act 2013, Schedule 45, Para 9',
       officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
       reasoningSteps: steps,
       scopeOfTaxation: 'Generally taxable in the UK on worldwide income and gains.',
-      limitations: ['Full-time work test requires verifying 365-day work period and 75% UK workday threshold.'],
+      limitations: [
+        'Full-time work test requires verifying a 365-day period with no significant break and >= 75% UK workdays.',
+      ],
     };
   }
 
+  // STEP 3: HMRC RDR3 Sufficient Ties Test (Table A for Leavers, Table B for Arrivers)
   let residentByTies = false;
-  if (days >= 121 && ties >= 2) residentByTies = true;
-  else if (days >= 91 && ties >= 3) residentByTies = true;
-  else if (days >= 46 && ties >= 4) residentByTies = true;
+  if (isLeaver) {
+    // Table A (Leaver: UK resident in 1+ of prior 3 tax years)
+    if (days >= 121 && ties >= 1) residentByTies = true;
+    else if (days >= 91 && ties >= 2) residentByTies = true;
+    else if (days >= 46 && ties >= 3) residentByTies = true;
+    else if (days >= 16 && ties >= 4) residentByTies = true;
+  } else {
+    // Table B (Arriver: non-resident in all 3 prior tax years)
+    if (days >= 121 && ties >= 2) residentByTies = true;
+    else if (days >= 91 && ties >= 3) residentByTies = true;
+    else if (days >= 46 && ties >= 4) residentByTies = true;
+  }
 
   steps.push(
-    `Sufficient Ties Test (arriver table): ${days} UK days with ${ties} UK ties -> ${residentByTies ? 'Resident' : 'Non-Resident'}.`
+    `Sufficient Ties Test (${isLeaver ? 'Table A — Leaver' : 'Table B — Arriver'}): ${days} UK days with ${ties} UK ties -> ${residentByTies ? 'Resident' : 'Non-Resident'}.`
   );
 
   return {
     jurisdiction: 'UK',
     statusCode: residentByTies ? 'UK_RESIDENT_TIES' : 'UK_NONRESIDENT',
     statusLabel: residentByTies
-      ? 'UK Tax Resident (Sufficient Ties Test)'
+      ? `UK Tax Resident (Sufficient Ties — ${isLeaver ? 'Leaver' : 'Arriver'})`
       : 'Non-UK Tax Resident',
     isTaxResident: residentByTies,
     statutoryTestName: 'HMRC Statutory Residence Test (RDR3)',
-    sourceProvision: 'Finance Act 2013, Schedule 45',
+    sourceProvision: 'Finance Act 2013, Schedule 45, Paras 17–19',
     officialUrl: 'https://www.gov.uk/government/publications/rdr3-statutory-residence-test-srt',
     reasoningSteps: steps,
     scopeOfTaxation: residentByTies
       ? 'Generally taxable in the UK on worldwide income and gains.'
       : 'Generally taxable in the UK only on UK-source income.',
     limitations: [
-      'Uses arriver Sufficient Ties thresholds; leavers (UK resident in any of the prior 3 tax years) face stricter day/tie thresholds.',
+      '3rd Automatic Overseas Test (full-time work overseas) and split-year Cases 1–8 require separate workday/departure verification.',
     ],
   };
 }
