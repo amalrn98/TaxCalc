@@ -315,25 +315,36 @@ export const ResidencyProfileView: React.FC<ResidencyProfileViewProps> = ({
               </div>
             </div>
 
-            <div>
-              <label htmlFor="us-exempt-curr" className="block text-xs font-medium text-[#352A21]">
-                Exempt Visa Days (F/J/M/Q Form 8843 — Current Yr)
-              </label>
-              <input
-                id="us-exempt-curr"
-                type="number"
-                min={0}
-                max={366}
-                value={residencyFacts.usExemptDaysCurrentYear ?? 0}
-                onChange={(e) =>
-                  onChangeResidencyFacts({
-                    ...residencyFacts,
-                    usExemptDaysCurrentYear: Number(e.target.value) || 0,
-                  })
-                }
-                className="mt-1 w-full rounded-md border border-[#BFA98E] bg-[#F7F1E7] px-2.5 py-1.5 font-mono text-xs text-[#231B14]"
-              />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {([
+                ['usExemptDaysCurrentYear', 'us-exempt-curr', 'Exempt Visa Days (Current Year)'],
+                ['usExemptDaysPriorYear1', 'us-exempt-y1', 'Exempt Visa Days (Prior Year 1)'],
+                ['usExemptDaysPriorYear2', 'us-exempt-y2', 'Exempt Visa Days (Prior Year 2)'],
+              ] as const).map(([field, id, label]) => (
+                <div key={field}>
+                  <label htmlFor={id} className="block text-xs font-medium text-[#352A21]">
+                    {label}
+                  </label>
+                  <input
+                    id={id}
+                    type="number"
+                    min={0}
+                    max={366}
+                    value={residencyFacts[field] ?? 0}
+                    onChange={(e) =>
+                      onChangeResidencyFacts({
+                        ...residencyFacts,
+                        [field]: Math.min(366, Math.max(0, Number(e.target.value) || 0)),
+                      })
+                    }
+                    className="mt-1 w-full rounded-md border border-[#BFA98E] bg-[#F7F1E7] px-2.5 py-1.5 font-mono text-xs text-[#231B14]"
+                  />
+                </div>
+              ))}
             </div>
+            <p className="text-[11px] leading-relaxed text-[#665647]">
+              Enter days excluded from the Substantial Presence Test under an eligible IRS exempt-individual category. Confirm eligibility before excluding days.
+            </p>
 
             <label className="flex items-center gap-2 pt-1 text-xs text-[#352A21]">
               <input
