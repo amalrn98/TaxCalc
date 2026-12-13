@@ -95,7 +95,13 @@ function mapAiError(err: unknown): { status: number; message: string; code: stri
         'External Gemini AI is not configured in this environment. Deterministic tax calculations remain fully available.',
     };
   }
-  if (msg.includes('RESOURCE_EXHAUSTED') || msg.includes('429')) {
+  if (
+    anyErr?.status === 429 ||
+    anyErr?.statusCode === 429 ||
+    anyErr?.code === 'RESOURCE_EXHAUSTED' ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('429')
+  ) {
     return {
       status: 429,
       code: 'QUOTA_EXHAUSTED',

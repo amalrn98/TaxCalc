@@ -19,6 +19,52 @@ const PROMPT_VERSION_SECOND_OPINION = 'taxcalc-second-opinion-v1.0';
 
 const SAFE_GEMINI_MODEL_PATTERN = /^gemini-[a-z0-9.-]+$/i;
 
+function safeProviderErrorText(value: unknown, maxLength = 1200): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return value
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_API_KEY]')
+    .slice(0, maxLength);
+}
+
+function providerErrorDiagnostics(err: unknown): Record<string, unknown> {
+  const error = err && typeof err === 'object' ? err as Record<string, unknown> : {};
+  const response = error.response && typeof error.response === 'object'
+    ? error.response as Record<string, unknown>
+    : {};
+  const rawDetails = Array.isArray(error.details)
+    ? error.details
+    : Array.isArray((error.error as Record<string, unknown> | undefined)?.details)
+      ? ((error.error as Record<string, unknown>).details as unknown[])
+      : [];
+  const details = rawDetails.slice(0, 8).map((item) => {
+    if (!item || typeof item !== 'object') return undefined;
+    const detail = item as Record<string, unknown>;
+    const metadata = detail.metadata && typeof detail.metadata === 'object'
+      ? detail.metadata as Record<string, unknown>
+      : {};
+    const quotaMetadata: Record<string, string> = {};
+    for (const key of ['quota_metric', 'quota_limit', 'quota_location', 'service', 'consumer', 'quota_unit']) {
+      const value = metadata[key];
+      if (typeof value === 'string') quotaMetadata[key] = value.slice(0, 300);
+    }
+    return {
+      type: safeProviderErrorText(detail['@type'], 300),
+      reason: safeProviderErrorText(detail.reason, 300),
+      domain: safeProviderErrorText(detail.domain, 300),
+      metadata: quotaMetadata,
+    };
+  }).filter(Boolean);
+
+  return {
+    name: safeProviderErrorText(error.name, 100),
+    status: error.status ?? response.status,
+    statusCode: error.statusCode ?? response.statusCode,
+    code: safeProviderErrorText(error.code, 200),
+    message: safeProviderErrorText(error.message, 1200),
+    details,
+  };
+}
+
 function stripJsonFences(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -57,6 +103,11 @@ async function withBoundedRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promi
       return await fn();
     } catch (err) {
       lastError = err;
+      console.error('[TaxCalc AI Provider Error]', JSON.stringify({
+        event: 'generate_content_failed',
+        attempt,
+        ...providerErrorDiagnostics(err),
+      }));
       const msg = err instanceof Error ? err.message : '';
       const isTransient = msg.includes('503') || msg.includes('500') || msg.includes('DEADLINE_EXCEEDED');
       if (!isTransient || attempt === maxAttempts) break;
