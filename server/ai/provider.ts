@@ -170,6 +170,7 @@ export const SecondOpinionOutputSchema = z.object({
   watchouts: z.array(z.string().min(1).max(300)).max(5),
   sources: z.array(GroundingSourceSchema).max(8),
   nonAdvisoryNotice: z.string().min(1).max(320),
+  groundingMode: z.enum(['search_grounded', 'model_review']).optional(),
 });
 
 export type SecondOpinionOutput = z.infer<typeof SecondOpinionOutputSchema>;
@@ -210,13 +211,19 @@ export function extractGroundingSources(
   return sources;
 }
 
+export interface ParseSecondOpinionOptions {
+  groundingMode?: 'search_grounded' | 'model_review';
+}
+
 /**
- * Parses Gemini's Search-Grounded response (JSON, fenced JSON, or prose fallback) into a validated SecondOpinionOutput.
+ * Parses Gemini's second-opinion response (JSON, fenced JSON, or prose fallback) into a validated SecondOpinionOutput.
  */
 export function parseSecondOpinionResponse(
   rawText: string,
-  groundingChunks: unknown
+  groundingChunks: unknown,
+  options?: ParseSecondOpinionOptions
 ): SecondOpinionOutput {
+  const groundingMode = options?.groundingMode ?? 'search_grounded';
   const sources = extractGroundingSources(groundingChunks);
   const trimmed = rawText.trim();
 
@@ -233,7 +240,9 @@ export function parseSecondOpinionResponse(
   }
 
   const defaultNotice =
-    'Second opinion powered by Google Gemini with live web search grounding. Deterministic Decimal.js figures remain authoritative; consult a licensed CPA or Chartered Accountant before filing.';
+    groundingMode === 'search_grounded'
+      ? 'Second opinion powered by Google Gemini with live web search grounding. Deterministic Decimal.js figures remain authoritative; consult a licensed CPA or Chartered Accountant before filing.'
+      : 'Second opinion powered by Google Gemini (Free-Tier model review without live web search). Deterministic Decimal.js figures remain authoritative; confirm recent legislative updates with the official tax authority.';
 
   try {
     const parsed = JSON.parse(candidateJson) as Record<string, unknown>;
@@ -257,8 +266,9 @@ export function parseSecondOpinionResponse(
     const latestStatutoryUpdates = toStringArray(parsed.latestStatutoryUpdates, 5);
     const watchouts = toStringArray(parsed.watchouts, 5);
 
-    // Verification integrity: never claim confirmed_current without at least one live web grounding source
-    const downgradedForMissingSources = verdict === 'confirmed_current' && sources.length === 0;
+    // Verification integrity: in search_grounded mode, never claim confirmed_current without at least one live web citation
+    const downgradedForMissingSources =
+      groundingMode === 'search_grounded' && verdict === 'confirmed_current' && sources.length === 0;
     if (downgradedForMissingSources) {
       verdict = 'verify_assumptions';
       if (watchouts.length < 5) {
@@ -278,11 +288,11 @@ export function parseSecondOpinionResponse(
       summary:
         typeof parsed.summary === 'string' && parsed.summary.trim().length > 0
           ? parsed.summary.trim().slice(0, 880)
-          : 'Gemini reviewed the deterministic calculation against current statutory guidance.',
+          : 'Gemini reviewed the deterministic calculation against enacted statutory rules.',
       arithmeticAndRuleCheck:
         arithmeticAndRuleCheck.length > 0
           ? arithmeticAndRuleCheck
-          : ['Deterministic bracket schedule reviewed against current statutory thresholds.'],
+          : ['Deterministic bracket schedule reviewed against enacted statutory thresholds.'],
       latestStatutoryUpdates,
       watchouts,
       sources,
@@ -290,23 +300,30 @@ export function parseSecondOpinionResponse(
         typeof parsed.nonAdvisoryNotice === 'string' && parsed.nonAdvisoryNotice.trim().length > 0
           ? parsed.nonAdvisoryNotice.trim().slice(0, 310)
           : defaultNotice,
+      groundingMode,
     });
   } catch {
     const fallbackSummary =
       trimmed.length > 0
         ? trimmed.replace(/\s+/g, ' ').slice(0, 850)
-        : 'Gemini completed a live statutory review of your calculation.';
+        : 'Gemini completed a statutory review of your calculation.';
     return SecondOpinionOutputSchema.parse({
       verdict: 'verify_assumptions',
-      headline: 'Live statutory review completed',
+      headline:
+        groundingMode === 'search_grounded'
+          ? 'Live statutory review completed'
+          : 'Free-tier statutory review completed',
       summary: fallbackSummary,
       arithmeticAndRuleCheck: [
-        'Deterministic calculation figures were cross-checked with live web search context.',
+        groundingMode === 'search_grounded'
+          ? 'Deterministic calculation figures were cross-checked with live web search context.'
+          : 'Deterministic calculation figures were cross-checked against statutory rules in Free-Tier review mode.',
       ],
       latestStatutoryUpdates: [],
-      watchouts: ['Review cited official tax authority links for any local or recent changes.'],
+      watchouts: ['Review official tax authority links for any recent local or budget changes.'],
       sources,
       nonAdvisoryNotice: defaultNotice,
+      groundingMode,
     });
   }
 }

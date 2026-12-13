@@ -17,6 +17,7 @@ export interface SecondOpinionResponse {
   model: string;
   checkedAt: string;
   cached?: boolean;
+  groundingMode?: 'search_grounded' | 'model_review';
   redactionSummary: string;
   verdict: 'confirmed_current' | 'update_flagged' | 'verify_assumptions';
   headline: string;
@@ -35,7 +36,14 @@ interface SecondOpinionCardProps {
   onRecordAuditEvent?: (summary: string) => void;
 }
 
-const DEBOUNCE_MS = 900;
+const DEBOUNCE_MS = 1800;
+const DEFAULT_QUOTA_COOLDOWN_MS = 45 * 1000;
+
+// Persist cache and recent failure state across workspace tab switches so unmounting
+// and remounting SecondOpinionCard never fires duplicate Gemini requests.
+const moduleSecondOpinionCache = new Map<string, SecondOpinionResponse>();
+const moduleFailedFingerprints = new Set<string>();
+let moduleQuotaCooldownUntil = 0;
 
 export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
   result,
@@ -49,7 +57,6 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(true);
 
-  const clientCacheRef = useRef<Map<string, SecondOpinionResponse>>(new Map());
   const abortRef = useRef<AbortController | null>(null);
   const auditCallbackRef = useRef(onRecordAuditEvent);
   auditCallbackRef.current = onRecordAuditEvent;
@@ -95,67 +102,104 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
     [payload]
   );
 
-  const runVerification = useCallback(
-    async (forceRefresh = false) => {
-      if (!forceRefresh) {
-        const cached = clientCacheRef.current.get(fingerprint);
-        if (cached) {
-          setOpinion(cached);
-          setErrorMessage(null);
-          setErrorCode(null);
-          setStatus('ready');
-          return;
-        }
-      }
+  const payloadRef = useRef(payload);
+  payloadRef.current = payload;
+  const fingerprintRef = useRef(fingerprint);
+  fingerprintRef.current = fingerprint;
 
-      if (abortRef.current) {
-        abortRef.current.abort();
-      }
-      const controller = new AbortController();
-      abortRef.current = controller;
+  const runVerification = useCallback(async (forceRefresh = false) => {
+    const activeFingerprint = fingerprintRef.current;
+    const activePayload = payloadRef.current;
 
-      setStatus('loading');
-      setErrorMessage(null);
-      setErrorCode(null);
-
-      try {
-        const response = await fetch('/api/v1/ai/second-opinion', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
-        });
-
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          setErrorCode(typeof data?.code === 'string' ? data.code : 'REQUEST_FAILED');
-          setErrorMessage(
-            typeof data?.message === 'string'
-              ? data.message
-              : 'Live Gemini statutory check could not complete right now.'
-          );
-          setStatus('error');
-          return;
-        }
-
-        const verified = data as SecondOpinionResponse;
-        clientCacheRef.current.set(fingerprint, verified);
-        setOpinion(verified);
+    if (!forceRefresh) {
+      const cached = moduleSecondOpinionCache.get(activeFingerprint);
+      if (cached) {
+        setOpinion(cached);
+        setErrorMessage(null);
+        setErrorCode(null);
         setStatus('ready');
-        auditCallbackRef.current?.(
-          `Gemini Search-Grounded second opinion (${verified.verdict}) completed for ${payload.jurisdiction} ${payload.taxPeriodLabel}.`
+        return;
+      }
+
+      if (Date.now() < moduleQuotaCooldownUntil) {
+        const waitSeconds = Math.max(
+          1,
+          Math.ceil((moduleQuotaCooldownUntil - Date.now()) / 1000)
         );
-      } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
-        setErrorCode('NETWORK_ERROR');
+        setErrorCode('AI_QUOTA_EXCEEDED');
         setErrorMessage(
-          'Unable to reach the Gemini second-opinion endpoint. Your deterministic calculation above remains complete.'
+          `Gemini Free Tier quota is cooling down. Auto-check is paused for ${waitSeconds}s (click Retry Check to try sooner).`
         );
         setStatus('error');
+        return;
       }
-    },
-    [fingerprint, payload]
-  );
+
+      if (moduleFailedFingerprints.has(activeFingerprint)) {
+        return;
+      }
+    }
+
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setStatus('loading');
+    setErrorMessage(null);
+    setErrorCode(null);
+
+    try {
+      const response = await fetch('/api/v1/ai/second-opinion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(activePayload),
+        signal: controller.signal,
+      });
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const code = typeof data?.code === 'string' ? data.code : 'REQUEST_FAILED';
+        moduleFailedFingerprints.add(activeFingerprint);
+        if (response.status === 429 || code === 'AI_QUOTA_EXCEEDED' || code === 'RATE_LIMITED') {
+          const retrySeconds =
+            typeof data?.retryAfterSeconds === 'number' && data.retryAfterSeconds > 0
+              ? data.retryAfterSeconds
+              : Math.ceil(DEFAULT_QUOTA_COOLDOWN_MS / 1000);
+          moduleQuotaCooldownUntil = Date.now() + retrySeconds * 1000;
+        }
+        setErrorCode(code);
+        setErrorMessage(
+          typeof data?.message === 'string'
+            ? data.message
+            : 'Gemini statutory check could not complete right now.'
+        );
+        setStatus('error');
+        return;
+      }
+
+      const verified = data as SecondOpinionResponse;
+      moduleFailedFingerprints.delete(activeFingerprint);
+      moduleSecondOpinionCache.set(activeFingerprint, verified);
+      setOpinion(verified);
+      setStatus('ready');
+      const modeLabel =
+        verified.groundingMode === 'search_grounded'
+          ? 'Search-Grounded'
+          : 'Free-Tier Model Review';
+      auditCallbackRef.current?.(
+        `Gemini ${modeLabel} second opinion (${verified.verdict}) completed for ${activePayload.jurisdiction} ${activePayload.taxPeriodLabel}.`
+      );
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') return;
+      moduleFailedFingerprints.add(activeFingerprint);
+      setErrorCode('NETWORK_ERROR');
+      setErrorMessage(
+        'Unable to reach the Gemini second-opinion endpoint. Your deterministic calculation above remains complete.'
+      );
+      setStatus('error');
+    }
+  }, []);
 
   useEffect(() => {
     if (!autoCheckEnabled) {
@@ -163,12 +207,16 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
       return;
     }
 
-    const cached = clientCacheRef.current.get(fingerprint);
+    const cached = moduleSecondOpinionCache.get(fingerprint);
     if (cached) {
       setOpinion(cached);
       setErrorMessage(null);
       setErrorCode(null);
       setStatus('ready');
+      return;
+    }
+
+    if (moduleFailedFingerprints.has(fingerprint)) {
       return;
     }
 
@@ -187,10 +235,12 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
     };
   }, []);
 
+  const isSearchGrounded = opinion?.groundingMode === 'search_grounded';
+
   const verdictConfig =
     opinion?.verdict === 'confirmed_current'
       ? {
-          label: 'Aligned with Latest Law',
+          label: isSearchGrounded ? 'Aligned with Latest Law' : 'Verified · Model Review',
           badgeClass: 'bg-[#DDEAE6] text-[#0E4F46] ring-1 ring-inset ring-[#B4D1C8]',
           Icon: CheckCircle2,
         }
@@ -226,15 +276,15 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
                 id="second-opinion-heading"
                 className="text-sm font-semibold tracking-tight text-[#231B14]"
               >
-                Gemini Live Statutory Second Opinion
+                Gemini Statutory Second Opinion
               </h2>
               <span className="font-mono text-[10px] uppercase tracking-wider text-[#665647]">
-                Layer 2 · Search-Grounded
+                {isSearchGrounded ? 'Layer 2 · Search-Grounded' : 'Layer 2 · Free-Tier Review'}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-[#665647]">
-              Automatically cross-checks deterministic figures against latest official{' '}
-              {meta.name} tax updates using anonymized numbers only.
+              Automatically cross-checks deterministic figures against enacted {meta.name} statutory
+              rules using anonymized numbers only.
             </p>
           </div>
         </div>
@@ -303,7 +353,7 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
             <Sparkles className="h-4 w-4 shrink-0 animate-pulse text-[#0F5C52]" aria-hidden="true" />
             <span>
               Cross-checking your {meta.name} ({result.audit.taxPeriodLabel}) deterministic schedule
-              against live official tax updates via Google Search...
+              with Gemini...
             </span>
           </div>
         )}
@@ -319,8 +369,8 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
               <div>
                 <p className="font-medium text-[#231B14]">
                   {errorCode === 'AI_NOT_CONFIGURED'
-                    ? 'Live Gemini Second Opinion is ready once an API key is attached'
-                    : 'Live Gemini Second Opinion temporarily unavailable'}
+                    ? 'Gemini Second Opinion is ready once an API key is attached'
+                    : 'Gemini Second Opinion temporarily unavailable'}
                 </p>
                 <p className="mt-0.5 text-[#4E4034]">{errorMessage}</p>
               </div>
@@ -357,7 +407,12 @@ export const SecondOpinionCard: React.FC<SecondOpinionCardProps> = ({
                   <h3 className="text-sm font-semibold text-[#231B14]">{opinion.headline}</h3>
                 </div>
                 <span className="font-mono text-[11px] text-[#665647]">
-                  {opinion.model} {opinion.cached ? '· cached' : '· live search'}
+                  {opinion.model}{' '}
+                  {opinion.cached
+                    ? '· cached'
+                    : isSearchGrounded
+                      ? '· live search'
+                      : '· free-tier review'}
                 </span>
               </div>
 

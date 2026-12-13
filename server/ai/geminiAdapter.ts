@@ -26,6 +26,38 @@ function safeProviderErrorText(value: unknown, maxLength = 1200): string | undef
     .slice(0, maxLength);
 }
 
+function extractEmbeddedErrorDetails(message: unknown): unknown[] {
+  if (typeof message !== 'string') return [];
+  const firstBrace = message.indexOf('{');
+  const lastBrace = message.lastIndexOf('}');
+  if (firstBrace === -1 || lastBrace <= firstBrace) return [];
+  try {
+    const parsed = JSON.parse(message.slice(firstBrace, lastBrace + 1)) as {
+      error?: { details?: unknown[] };
+      details?: unknown[];
+    };
+    if (Array.isArray(parsed?.error?.details)) return parsed.error.details;
+    if (Array.isArray(parsed?.details)) return parsed.details;
+  } catch {
+    return [];
+  }
+  return [];
+}
+
+function isQuotaExhaustedError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { status?: number; statusCode?: number; code?: string; message?: string };
+  const msg = typeof e.message === 'string' ? e.message : '';
+  return (
+    e.status === 429 ||
+    e.statusCode === 429 ||
+    e.code === 'RESOURCE_EXHAUSTED' ||
+    msg.includes('RESOURCE_EXHAUSTED') ||
+    msg.includes('"code":429') ||
+    msg.includes('429')
+  );
+}
+
 function providerErrorDiagnostics(err: unknown): Record<string, unknown> {
   const error = err && typeof err === 'object' ? err as Record<string, unknown> : {};
   const response = error.response && typeof error.response === 'object'
@@ -35,7 +67,7 @@ function providerErrorDiagnostics(err: unknown): Record<string, unknown> {
     ? error.details
     : Array.isArray((error.error as Record<string, unknown> | undefined)?.details)
       ? ((error.error as Record<string, unknown>).details as unknown[])
-      : [];
+      : extractEmbeddedErrorDetails(error.message);
   const details = rawDetails.slice(0, 8).map((item) => {
     if (!item || typeof item !== 'object') return undefined;
     const detail = item as Record<string, unknown>;
@@ -51,6 +83,7 @@ function providerErrorDiagnostics(err: unknown): Record<string, unknown> {
       type: safeProviderErrorText(detail['@type'], 300),
       reason: safeProviderErrorText(detail.reason, 300),
       domain: safeProviderErrorText(detail.domain, 300),
+      retryDelay: safeProviderErrorText(detail.retryDelay, 100),
       metadata: quotaMetadata,
     };
   }).filter(Boolean);
@@ -312,6 +345,9 @@ export class GeminiProviderAdapter implements AiProviderAdapter {
   }> {
     const start = Date.now();
     const ai = createGeminiClient();
+    // Google Search grounding is Paid-Tier only for programmatic Gemini API keys.
+    // Default to Free-Tier compatible structured model review unless GEMINI_SEARCH_GROUNDING=true.
+    const preferSearchGrounding = process.env.GEMINI_SEARCH_GROUNDING === 'true';
 
     const anonymizedSnapshot = {
       jurisdiction: payload.jurisdiction,
@@ -332,36 +368,100 @@ export class GeminiProviderAdapter implements AiProviderAdapter {
       assumptions: payload.assumptions,
     };
 
-    const systemInstruction = [
-      'You are TaxCalc Statutory Second-Opinion Reviewer.',
-      'Use Google Search to check the latest official tax authority rates, slabs/brackets, standard deductions, rebates, surtaxes, and budget amendments for the given jurisdiction and tax period.',
-      'Cross-check whether the deterministic engine result aligns with the latest enacted statutory law.',
-      'RULES:',
-      '1. Never invent tax rates or override deterministic arithmetic silently; if a recent legislative update changes a threshold or rate, flag it clearly.',
-      '2. Return ONLY a single valid JSON object (no markdown prose outside JSON) with these exact keys:',
-      '   - "verdict": one of "confirmed_current", "update_flagged", or "verify_assumptions"',
-      '   - "headline": concise verdict title (max 110 chars)',
-      '   - "summary": 2-3 clear sentences evaluating whether the deterministic calculation matches the latest law',
-      '   - "arithmeticAndRuleCheck": array of 2-3 concise bullet strings verifying key slabs, deductions, and payroll/levy rules',
-      '   - "latestStatutoryUpdates": array of 1-3 concise bullet strings summarizing the latest confirmed tax year updates or budget changes relevant to this schedule',
-      '   - "watchouts": array of 1-3 concise assumption or filing caveats to double-check',
-      '   - "nonAdvisoryNotice": 1 short sentence stating this is software second-opinion verification, not licensed tax advice',
-    ].join('\n');
+    const buildSystemInstruction = (useSearchGrounding: boolean) =>
+      [
+        'You are TaxCalc Statutory Second-Opinion Reviewer.',
+        useSearchGrounding
+          ? 'Use Google Search to check the latest official tax authority rates, slabs/brackets, standard deductions, rebates, surtaxes, and budget amendments for the given jurisdiction and tax period.'
+          : 'Cross-check the deterministic tax calculation snapshot against enacted statutory tax rates, slabs/brackets, standard deductions, rebates, surtaxes, and payroll/levy rules for the given jurisdiction and tax period using your knowledge. Do NOT claim to have performed a live web search.',
+        'Cross-check whether the deterministic engine result aligns with enacted statutory law.',
+        'RULES:',
+        '1. Never invent tax rates or override deterministic arithmetic silently; if a threshold, cap, or rate appears outdated or needs confirmation, flag it clearly.',
+        '2. Return ONLY a single valid JSON object (no markdown prose outside JSON) with these exact keys:',
+        '   - "verdict": one of "confirmed_current", "update_flagged", or "verify_assumptions"',
+        '   - "headline": concise verdict title (max 110 chars)',
+        '   - "summary": 2-3 clear sentences evaluating whether the deterministic calculation matches enacted statutory law',
+        '   - "arithmeticAndRuleCheck": array of 2-3 concise bullet strings verifying key slabs, deductions, and payroll/levy rules',
+        '   - "latestStatutoryUpdates": array of 1-3 concise bullet strings summarizing key statutory rules or enacted changes relevant to this tax year',
+        '   - "watchouts": array of 1-3 concise assumption or filing caveats to double-check',
+        '   - "nonAdvisoryNotice": 1 short sentence stating this is software second-opinion verification, not licensed tax advice',
+      ].join('\n');
 
-    const response = await withBoundedRetry(() =>
-      ai.models.generateContent({
-        model: this.modelName,
-        contents: `Perform a live statutory second-opinion check on this deterministic tax calculation snapshot:\n${JSON.stringify(anonymizedSnapshot)}`,
-        config: {
-          systemInstruction,
-          tools: [{ googleSearch: {} }],
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        },
-      })
-    );
+    const runFreeTierModelReview = async () => {
+      const response = await withBoundedRetry(() =>
+        ai.models.generateContent({
+          model: this.modelName,
+          contents: `Perform a statutory second-opinion check on this deterministic tax calculation snapshot:\n${JSON.stringify(anonymizedSnapshot)}`,
+          config: {
+            systemInstruction: buildSystemInstruction(false),
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                verdict: {
+                  type: Type.STRING,
+                  description: 'One of confirmed_current, update_flagged, or verify_assumptions',
+                },
+                headline: { type: Type.STRING },
+                summary: { type: Type.STRING },
+                arithmeticAndRuleCheck: { type: Type.ARRAY, items: { type: Type.STRING } },
+                latestStatutoryUpdates: { type: Type.ARRAY, items: { type: Type.STRING } },
+                watchouts: { type: Type.ARRAY, items: { type: Type.STRING } },
+                nonAdvisoryNotice: { type: Type.STRING },
+              },
+              required: [
+                'verdict',
+                'headline',
+                'summary',
+                'arithmeticAndRuleCheck',
+                'latestStatutoryUpdates',
+                'watchouts',
+                'nonAdvisoryNotice',
+              ],
+            },
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          },
+        })
+      );
+      return parseSecondOpinionResponse(response.text ?? '', [], {
+        groundingMode: 'model_review',
+      });
+    };
 
-    const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
-    const opinion = parseSecondOpinionResponse(response.text ?? '', groundingChunks);
+    let opinion: SecondOpinionOutput;
+    if (preferSearchGrounding) {
+      try {
+        const response = await withBoundedRetry(() =>
+          ai.models.generateContent({
+            model: this.modelName,
+            contents: `Perform a live statutory second-opinion check on this deterministic tax calculation snapshot:\n${JSON.stringify(anonymizedSnapshot)}`,
+            config: {
+              systemInstruction: buildSystemInstruction(true),
+              tools: [{ googleSearch: {} }],
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            },
+          })
+        );
+        const groundingChunks = response.candidates?.[0]?.groundingMetadata?.groundingChunks;
+        opinion = parseSecondOpinionResponse(response.text ?? '', groundingChunks, {
+          groundingMode: 'search_grounded',
+        });
+      } catch (err) {
+        if (!isQuotaExhaustedError(err)) throw err;
+        console.warn(
+          '[TaxCalc AI]',
+          JSON.stringify({
+            event: 'second_opinion_grounding_fallback',
+            reason: 'search_grounding_quota_exhausted',
+            model: this.modelName,
+          })
+        );
+        opinion = await runFreeTierModelReview();
+      }
+    } else {
+      opinion = await runFreeTierModelReview();
+    }
+
     const durationMs = Date.now() - start;
 
     const meta: AiExecutionMetadata = {
@@ -379,6 +479,7 @@ export class GeminiProviderAdapter implements AiProviderAdapter {
         event: 'second_opinion',
         jurisdiction: payload.jurisdiction,
         verdict: opinion.verdict,
+        groundingMode: opinion.groundingMode ?? 'model_review',
         sourceCount: opinion.sources.length,
         durationMs,
         model: this.modelName,

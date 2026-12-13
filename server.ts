@@ -28,7 +28,10 @@ interface SecondOpinionCacheEntry {
 
 const SECOND_OPINION_CACHE_TTL_MS = 10 * 60 * 1000;
 const SECOND_OPINION_CACHE_MAX = 200;
+const SECOND_OPINION_QUOTA_COOLDOWN_MS = 45 * 1000;
 const secondOpinionCache = new Map<string, SecondOpinionCacheEntry>();
+const inFlightSecondOpinions = new Map<string, Promise<SecondOpinionCacheEntry['response']>>();
+let secondOpinionQuotaCooldownUntil = 0;
 const AI_RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const AI_RATE_LIMIT_MAX_REQUESTS = 30;
 const aiRequestWindows = new Map<string, { startedAt: number; count: number }>();
@@ -234,7 +237,7 @@ async function startServer() {
     }
   });
 
-  // Layer-2 Automatic Gemini Search-Grounded Second-Opinion Verification Route
+  // Layer-2 Automatic Gemini Second-Opinion Verification Route (Free-Tier compatible by default)
   app.post('/api/v1/ai/second-opinion', aiRateLimit, async (req: Request, res: Response) => {
     const parsed = SecondOpinionRequestSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -253,28 +256,63 @@ async function startServer() {
       return;
     }
 
-    try {
-      const { opinion, meta } = await aiAdapter.verifyCalculationSecondOpinion(parsed.data);
-      const responsePayload = {
-        provider: meta.provider,
-        model: meta.model,
-        checkedAt: new Date().toISOString(),
-        redactionSummary: meta.redactionSummary,
-        ...opinion,
-      };
-
-      if (secondOpinionCache.size >= SECOND_OPINION_CACHE_MAX) {
-        const oldestKey = secondOpinionCache.keys().next().value;
-        if (oldestKey) secondOpinionCache.delete(oldestKey);
-      }
-      secondOpinionCache.set(cacheKey, {
-        expiresAt: now + SECOND_OPINION_CACHE_TTL_MS,
-        response: responsePayload,
+    if (secondOpinionQuotaCooldownUntil > now) {
+      const retryAfter = Math.max(1, Math.ceil((secondOpinionQuotaCooldownUntil - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
+      res.status(429).json({
+        code: 'QUOTA_EXHAUSTED',
+        message: `Gemini API quota cooldown active. Retry in ${retryAfter}s; deterministic calculations above remain complete.`,
+        retryAfterSeconds: retryAfter,
       });
+      return;
+    }
 
-      res.json({ ...responsePayload, cached: false });
+    let inFlight = inFlightSecondOpinions.get(cacheKey);
+    const isInitiator = !inFlight;
+    if (!inFlight) {
+      inFlight = aiAdapter
+        .verifyCalculationSecondOpinion(parsed.data)
+        .then(({ opinion, meta }) => {
+          const responsePayload: SecondOpinionCacheEntry['response'] = {
+            provider: meta.provider,
+            model: meta.model,
+            checkedAt: new Date().toISOString(),
+            redactionSummary: meta.redactionSummary,
+            ...opinion,
+          };
+
+          if (secondOpinionCache.size >= SECOND_OPINION_CACHE_MAX) {
+            const oldestKey = secondOpinionCache.keys().next().value;
+            if (oldestKey) secondOpinionCache.delete(oldestKey);
+          }
+          secondOpinionCache.set(cacheKey, {
+            expiresAt: Date.now() + SECOND_OPINION_CACHE_TTL_MS,
+            response: responsePayload,
+          });
+          return responsePayload;
+        })
+        .finally(() => {
+          inFlightSecondOpinions.delete(cacheKey);
+        });
+      inFlightSecondOpinions.set(cacheKey, inFlight);
+    }
+
+    try {
+      const responsePayload = await inFlight;
+      res.json({ ...responsePayload, cached: !isInitiator });
     } catch (err) {
       const mapped = mapAiError(err);
+      if (mapped.status === 429) {
+        secondOpinionQuotaCooldownUntil = Date.now() + SECOND_OPINION_QUOTA_COOLDOWN_MS;
+        const retryAfter = Math.ceil(SECOND_OPINION_QUOTA_COOLDOWN_MS / 1000);
+        res.setHeader('Retry-After', String(retryAfter));
+        res.status(429).json({
+          code: mapped.code,
+          message: mapped.message,
+          retryAfterSeconds: retryAfter,
+        });
+        return;
+      }
       res.status(mapped.status).json({ code: mapped.code, message: mapped.message });
     }
   });

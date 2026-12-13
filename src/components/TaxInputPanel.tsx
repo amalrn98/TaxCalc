@@ -479,7 +479,7 @@ export const TaxInputPanel: React.FC<TaxInputPanelProps> = ({
                       Section 80D (Health Insurance)
                     </label>
                     <span className="text-xs text-[#665647]">
-                      Cap {(input.indiaAgeBand ?? 'under_60') === 'under_60' ? '₹75k' : '₹1L'}
+                      Cap {(input.indiaAgeBand ?? 'under_60') === 'under_60' ? '₹25k' : '₹50k'}
                     </span>
                   </div>
                   <div className="relative mt-1">

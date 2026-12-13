@@ -372,11 +372,20 @@ test('Second-opinion parser handles fenced JSON, prose fallback, and deduplicate
   assert.ok(parsedProse.summary.includes('2025/26'));
   assert.equal(parsedProse.sources.length, 2);
 
-  // Verification integrity regression: confirmed_current with zero grounding sources MUST downgrade
+  // Verification integrity regression: confirmed_current with zero grounding sources MUST downgrade in search_grounded mode
   const ungrounded = parseSecondOpinionResponse(fencedResponse, []);
   assert.equal(ungrounded.verdict, 'verify_assumptions');
   assert.equal(ungrounded.sources.length, 0);
   assert.ok(ungrounded.watchouts.some((w) => w.toLowerCase().includes('no verifiable web source')));
+
+  // Free-tier model_review mode: preserves structured verdict honestly without requiring paid Search grounding
+  const freeTierReview = parseSecondOpinionResponse(fencedResponse, [], {
+    groundingMode: 'model_review',
+  });
+  assert.equal(freeTierReview.verdict, 'confirmed_current');
+  assert.equal(freeTierReview.groundingMode, 'model_review');
+  assert.equal(freeTierReview.sources.length, 0);
+  assert.ok(freeTierReview.nonAdvisoryNotice.toLowerCase().includes('free-tier'));
 });
 
 test('Audit Regression — Canada 2025 14.5% federal rate transition & 2026 provincial schedules (BC 5.60%, ON surtax)', () => {
